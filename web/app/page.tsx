@@ -53,6 +53,15 @@ export default async function LandingPage() {
                 available
               />
             ) : null}
+            {isAdmin(user) ? (
+              <SectionTile
+                icon="💸"
+                title="EXPENSES"
+                description={["Счета · Выписки · Категории", "Курсы · Балансы · Прогноз"]}
+                href="/expenses"
+                available
+              />
+            ) : null}
           </div>
         </div>
       </div>
