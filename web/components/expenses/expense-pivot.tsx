@@ -19,9 +19,9 @@ export type PivotRowData = {
 const money = (v: number) => (v > 0.005 ? fmtMoney(v) : <span className="text-muted-foreground/40">·</span>);
 
 /**
- * Categories × months in USD. A category with subcategories expands in
- * place; a subcategory (or a category without children) opens its
- * transactions. Every non-empty cell opens that category's month.
+ * Categories × months in USD. The chevron expands subcategories in place;
+ * any category or subcategory name opens its transactions, and every
+ * non-empty cell opens that category's month.
  */
 export function ExpensePivot({
   monthLabels,
@@ -78,10 +78,20 @@ export function ExpensePivot({
                 <tr className={`border-b ${isOpen ? "bg-muted/20" : ""} ${r.warn ? "text-warn" : ""}`}>
                   <td className="px-3 py-2 font-medium">
                     {expandable ? (
-                      <button type="button" onClick={() => toggle(r.key)} className="inline-flex items-center gap-1 hover:text-primary">
-                        <ChevronRight className={`size-4 transition-transform ${isOpen ? "rotate-90" : ""}`} />
-                        {r.label}
-                      </button>
+                      <span className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => toggle(r.key)}
+                          title={isOpen ? "Свернуть подкатегории" : "Показать подкатегории"}
+                          aria-label={isOpen ? "Свернуть подкатегории" : "Показать подкатегории"}
+                          className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-primary"
+                        >
+                          <ChevronRight className={`size-4 transition-transform ${isOpen ? "rotate-90" : ""}`} />
+                        </button>
+                        <Link href={r.href} title="Все транзакции категории" className="hover:text-primary hover:underline">
+                          {r.label}
+                        </Link>
+                      </span>
                     ) : (
                       <Link href={r.href} className="inline-flex items-center gap-1 pl-5 hover:text-primary">{r.label}</Link>
                     )}

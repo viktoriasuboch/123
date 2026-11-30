@@ -82,6 +82,24 @@ export default async function ExpensesDashboardPage({ searchParams }: { searchPa
       months,
     }).filter((d) => !exact || d.category_id === id);
     const total = drill.reduce((s, d) => s + (d.usd ?? 0), 0);
+    const parentId = isTop ? (id as string) : (categories.find((c) => c.id === id)?.parent_id ?? null);
+    const scopeMonths = selMonth ? [selMonth] : months;
+    const breakdown = parentId
+      ? buildPivot(portions, categories, scopeMonths, fxt, { kind: "children", parentId }).rows
+          .filter((r) => r.total > 0.005)
+          .map((r) => {
+            const self = r.id?.endsWith(":self") ?? false;
+            const chId = self ? parentId : (r.id as string);
+            return {
+              key: r.id ?? "x",
+              label: self ? "без подкатегории" : r.label,
+              total: r.total,
+              active: self ? exact && id === parentId : !exact && id === chId,
+              href: href({ cat: chId, ...(self ? { exact: "1" } : {}), ...(selMonth ? { m: selMonth } : {}) }),
+            };
+          })
+      : [];
+    const parentHref = parentId ? href({ cat: parentId, ...(selMonth ? { m: selMonth } : {}) }) : null;
     const title =
       cat === "all" ? "Все расходы" : cat === "none" ? "Без категории" : `${catLabel.get(cat) ?? "Категория"}${exact ? " (без подкатегории)" : ""}`;
     return (
@@ -101,6 +119,25 @@ export default async function ExpensesDashboardPage({ searchParams }: { searchPa
             <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">{drill.length} транзакций</div>
           </div>
         </header>
+        {breakdown.length > 0 ? (
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href={parentHref as string}
+              className={`rounded border px-3 py-1.5 text-sm ${isTop && !exact ? "border-primary/60 text-primary" : "border-border hover:border-primary/60"}`}
+            >
+              Все подкатегории
+            </Link>
+            {breakdown.map((b) => (
+              <Link
+                key={b.key}
+                href={b.href}
+                className={`rounded border px-3 py-1.5 text-sm ${b.active ? "border-primary/60 text-primary" : "border-border hover:border-primary/60"}`}
+              >
+                {b.label} <span className="ml-1 font-mono text-xs text-muted-foreground">{fmtMoney(b.total)}</span>
+              </Link>
+            ))}
+          </div>
+        ) : null}
         {selMonth ? (
           <div className="flex flex-wrap gap-1 font-mono text-[10px] uppercase tracking-[0.12em]">
             <Link href={href({ cat, ...(exact ? { exact: "1" } : {}) })} className="px-2 py-1 rounded border border-border hover:border-primary/60">весь период</Link>
