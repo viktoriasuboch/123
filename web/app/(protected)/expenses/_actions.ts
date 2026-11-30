@@ -562,6 +562,28 @@ export async function setTransactionCategory(id: string, categoryId: string | nu
   revalidateExpenses();
 }
 
+/** One category for many rows at once; internal transfers are skipped. */
+export async function setTransactionsCategory(ids: string[], categoryId: string | null): Promise<number> {
+  await requireAdmin();
+  const list = [...new Set(ids)].map((id) => Uuid.parse(id));
+  if (list.length === 0) return 0;
+  if (list.length > 1000) throw new Error("Не больше 1000 транзакций за раз");
+  const category_id = categoryId ? Uuid.parse(categoryId) : null;
+  let updated = 0;
+  for (let i = 0; i < list.length; i += 300) {
+    const { data, error } = await sb()
+      .from("exp_transactions")
+      .update({ category_id, rule_id: null })
+      .in("id", list.slice(i, i + 300))
+      .eq("is_internal_transfer", false)
+      .select("id");
+    if (error) throw error;
+    updated += data?.length ?? 0;
+  }
+  revalidateExpenses();
+  return updated;
+}
+
 export async function setTransactionComment(id: string, comment: string) {
   await requireAdmin();
   Uuid.parse(id);

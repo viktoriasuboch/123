@@ -3,6 +3,7 @@ import { ExpensesNav } from "@/components/expenses/expenses-nav";
 import { TransactionsFilters, type TxQuery } from "@/components/expenses/transactions-filters";
 import { TxCategoryCell, TxCommentCell, TxInternalToggle } from "@/components/expenses/tx-editable-cells";
 import { AmortizeBadge } from "@/components/expenses/amortize-badge";
+import { TxBulkBar, TxSelectAll, TxSelectBox, TxSelectionProvider } from "@/components/expenses/tx-bulk";
 import { AutoPairButton, ReapplyRulesButton } from "@/components/expenses/rule-buttons";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -97,9 +98,14 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
       {transactions.length === 0 ? (
         <p className="text-sm text-muted-foreground">Ничего не найдено.</p>
       ) : (
+        <TxSelectionProvider>
+        <TxBulkBar categories={catOptions} />
         <Table>
           <TableHeader>
             <TableRow>
+              <TableHead className="w-8">
+                <TxSelectAll ids={transactions.filter((t) => !t.is_internal_transfer).map((t) => t.id)} />
+              </TableHead>
               <TableHead>Дата</TableHead>
               <TableHead>Счёт</TableHead>
               <TableHead>Описание</TableHead>
@@ -112,6 +118,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
           <TableBody>
             {transactions.map((t) => (
               <TableRow key={t.id} className={t.is_internal_transfer ? "opacity-60" : ""}>
+                <TableCell><TxSelectBox id={t.id} disabled={t.is_internal_transfer === true} /></TableCell>
                 <TableCell className="whitespace-nowrap">{fmtDate(t.tx_date)}</TableCell>
                 <TableCell className="text-xs text-muted-foreground whitespace-nowrap">{accountName.get(t.account_id) ?? "?"}</TableCell>
                 <TableCell className="max-w-sm">
@@ -135,6 +142,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
             ))}
           </TableBody>
         </Table>
+        </TxSelectionProvider>
       )}
     </div>
   );
