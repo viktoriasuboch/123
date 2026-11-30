@@ -8,7 +8,6 @@ import {
   ExpImport,
   ExpRule,
   ExpTransaction,
-  ExpTransactionSplit,
   ExpForecastOverride,
   ExpStaff,
   FxRate,
@@ -203,23 +202,6 @@ export async function getExpRule(id: string): Promise<ExpRule | null> {
   const { data, error } = await sb().from("exp_rules").select("*").eq("id", id).maybeSingle();
   if (error) throw error;
   return data ? ExpRule.parse(data) : null;
-}
-
-export async function listSplitsFor(txIds: string[]): Promise<Map<string, ExpTransactionSplit[]>> {
-  const out = new Map<string, ExpTransactionSplit[]>();
-  for (let i = 0; i < txIds.length; i += 300) {
-    const { data, error } = await sb()
-      .from("exp_transaction_splits")
-      .select("*")
-      .in("transaction_id", txIds.slice(i, i + 300));
-    if (error) throw error;
-    for (const s of z.array(ExpTransactionSplit).parse(data ?? [])) {
-      const list = out.get(s.transaction_id) ?? [];
-      list.push(s);
-      out.set(s.transaction_id, list);
-    }
-  }
-  return out;
 }
 
 export async function listAllExpTransactionsLight(): Promise<ExpTransaction[]> {

@@ -7,7 +7,6 @@ import {
   listExpAccounts,
   listExpCategories,
   listFxRates,
-  listSplitsFor,
   listTransactionsForPeriod,
 } from "@/lib/data/expenses";
 import {
@@ -68,8 +67,7 @@ export default async function ExpensesDashboardPage({ searchParams }: { searchPa
   );
   const accountIds = query.entity || query.account ? scopedAccounts.map((a) => a.id) : null;
   const txs = await listTransactionsForPeriod(from, to, accountIds);
-  const splits = await listSplitsFor(txs.map((t) => t.id));
-  const portions = expandPortions(txs, splits, mode);
+  const portions = expandPortions(txs, mode);
   const fxt = fxTable(fx);
 
   const topPivot = buildPivot(portions, categories, months, fxt, { kind: "top" });

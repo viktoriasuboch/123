@@ -11,7 +11,6 @@ import {
   listExpAccounts,
   listExpCategories,
   listExpTransactions,
-  listSplitsFor,
 } from "@/lib/data/expenses";
 import { categoryOptions } from "@/lib/expenses/categories";
 import { fmtSigned } from "@/lib/expenses/format";
@@ -52,7 +51,6 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
     q: query.q,
     limit: LIMIT,
   });
-  const splits = await listSplitsFor(transactions.map((t) => t.id));
   const accountName = new Map(accounts.map((a) => [a.id, a.name]));
   const accountOptions = accounts.map((a) => ({ id: a.id, name: a.name }));
   const catOptions = categoryOptions(categories);
@@ -129,7 +127,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
                   {fmtSigned(t.amount, t.direction, t.currency)}
                 </TableCell>
                 <TableCell>
-                  <TxCategoryCell tx={t} categories={catOptions} accounts={accountOptions} splits={(splits.get(t.id) ?? []).map((s) => ({ category_id: s.category_id, share: s.share }))} />
+                  <TxCategoryCell tx={t} categories={catOptions} accounts={accountOptions} />
                 </TableCell>
                 <TableCell className="min-w-40"><TxCommentCell id={t.id} value={t.comment ?? null} /></TableCell>
                 <TableCell><TxInternalToggle id={t.id} internal={t.is_internal_transfer === true} /></TableCell>

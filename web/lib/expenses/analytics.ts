@@ -1,4 +1,4 @@
-import type { ExpCategory, ExpTransaction, ExpTransactionSplit, FxRate } from "@/lib/schemas";
+import type { ExpCategory, ExpTransaction, FxRate } from "@/lib/schemas";
 import { addMonths, monthKeyOf, type MonthKey } from "./months";
 
 export type Mode = "cash" | "amortized";
@@ -32,32 +32,17 @@ function monthlyPortions(tx: ExpTransaction, mode: Mode): Array<{ month: MonthKe
 }
 
 /**
- * Explode transactions into month × category portions: amortisation spreads
- * a payment over months, splits divide it between categories. Internal
- * transfers are excluded; incomes are kept (category null) so callers can
- * sum them separately.
+ * Explode transactions into month portions: amortisation spreads a payment
+ * over months. Internal transfers are excluded; incomes are kept (category
+ * null) so callers can sum them separately.
  */
-export function expandPortions(
-  txs: ExpTransaction[],
-  splits: Map<string, ExpTransactionSplit[]>,
-  mode: Mode,
-): Portion[] {
+export function expandPortions(txs: ExpTransaction[], mode: Mode): Portion[] {
   const out: Portion[] = [];
   for (const tx of txs) {
     if (tx.is_internal_transfer) continue;
-    const months = monthlyPortions(tx, mode);
-    const txSplits = tx.direction === "expense" ? (splits.get(tx.id) ?? []) : [];
-    for (const m of months) {
-      if (txSplits.length >= 2) {
-        let allocated = 0;
-        txSplits.forEach((s, i) => {
-          const amount = i === txSplits.length - 1 ? round2(m.amount - allocated) : round2(m.amount * s.share);
-          allocated = round2(allocated + amount);
-          out.push({ tx, month: m.month, amount, category_id: s.category_id });
-        });
-      } else {
-        out.push({ tx, month: m.month, amount: m.amount, category_id: tx.direction === "expense" ? (tx.category_id ?? null) : null });
-      }
+    const category_id = tx.direction === "expense" ? (tx.category_id ?? null) : null;
+    for (const m of monthlyPortions(tx, mode)) {
+      out.push({ tx, month: m.month, amount: m.amount, category_id });
     }
   }
   return out;

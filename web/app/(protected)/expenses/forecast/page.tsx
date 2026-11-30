@@ -8,7 +8,6 @@ import {
   listExpStaff,
   listForecastOverrides,
   listFxRates,
-  listSplitsFor,
   listTransactionsForPeriod,
 } from "@/lib/data/expenses";
 import { buildPivot, expandPortions, fxTable } from "@/lib/expenses/analytics";
@@ -42,8 +41,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: SP 
   const fx = fxTable(rates);
   const actualMonths = monthsBetween(addMonths(pastMonths[0], -12), lastClosed);
   const txs = await listTransactionsForPeriod(actualMonths[0], lastClosed, null);
-  const splits = await listSplitsFor(txs.map((t) => t.id));
-  const portions = expandPortions(txs, splits, "amortized");
+  const portions = expandPortions(txs, "amortized");
   const pivot = buildPivot(portions, categories, actualMonths, fx, { kind: "top" });
   const actuals = new Map<string, Map<string, number>>();
   for (const r of pivot.rows) actuals.set(r.id ?? UNCAT, r.cells);

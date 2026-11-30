@@ -20,7 +20,6 @@ import {
   ExpTransactionInsert,
   FxRate,
   LegalEntity,
-  SplitsInput,
   StagedPayload,
   Uuid,
   type ExpRule,
@@ -583,35 +582,6 @@ export async function setTransactionInternal(id: string, internal: boolean) {
   if (!internal) {
     await sb().from("exp_transactions").update({ transfer_pair_id: null }).eq("transfer_pair_id", id);
   }
-  revalidateExpenses();
-}
-
-export async function setTransactionSplits(id: string, raw: unknown) {
-  await requireAdmin();
-  Uuid.parse(id);
-  const splits = SplitsInput.parse(raw);
-  const sum = splits.reduce((s, x) => s + x.percent, 0);
-  if (Math.abs(sum - 100) > 0.01) throw new Error(`Доли должны давать 100%, сейчас ${sum}%`);
-  if (new Set(splits.map((s) => s.category_id)).size !== splits.length) throw new Error("Категории в сплите повторяются");
-  const { error: delErr } = await sb().from("exp_transaction_splits").delete().eq("transaction_id", id);
-  if (delErr) throw delErr;
-  const { error } = await sb().from("exp_transaction_splits").insert(
-    splits.map((s) => ({ transaction_id: id, category_id: s.category_id, share: Math.round(s.percent * 10000) / 1000000 })),
-  );
-  if (error) throw error;
-  const { error: catErr } = await sb()
-    .from("exp_transactions")
-    .update({ category_id: splits[0].category_id })
-    .eq("id", id);
-  if (catErr) throw catErr;
-  revalidateExpenses();
-}
-
-export async function clearTransactionSplits(id: string) {
-  await requireAdmin();
-  Uuid.parse(id);
-  const { error } = await sb().from("exp_transaction_splits").delete().eq("transaction_id", id);
-  if (error) throw error;
   revalidateExpenses();
 }
 

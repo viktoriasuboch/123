@@ -464,20 +464,6 @@ export const ExpTransactionInsert = ExpTransaction.omit({
 });
 export const ExpTransactionUpdate = ExpTransactionInsert.partial();
 
-export const ExpTransactionSplit = z.object({
-  id: Uuid,
-  transaction_id: Uuid,
-  category_id: Uuid,
-  share: Decimal,
-  note: z.string().max(500).nullable().optional(),
-  created_at: z.string().optional(),
-});
-export type ExpTransactionSplit = z.infer<typeof ExpTransactionSplit>;
-export const ExpTransactionSplitInsert = ExpTransactionSplit.omit({
-  id: true,
-  created_at: true,
-});
-
 export const FxRate = z.object({
   currency: Currency,
   month: MonthStart,
@@ -559,10 +545,3 @@ export const StagedPayload = z.object({
   warnings: z.array(z.string()),
 });
 export type StagedPayload = z.infer<typeof StagedPayload>;
-
-/** Splits payload from the split dialog: shares in percent, must sum to 100. */
-export const SplitsInput = z
-  .array(z.object({ category_id: Uuid, percent: Decimal }))
-  .min(2)
-  .max(10);
-export type SplitsInput = z.infer<typeof SplitsInput>;

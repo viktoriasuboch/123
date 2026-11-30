@@ -13,7 +13,6 @@ import type { CategoryOption } from "@/lib/expenses/categories";
 import type { ExpTransaction } from "@/lib/schemas";
 import { SELECT_CLASS } from "./field";
 import { RuleDialog, type RulePrefill } from "./rule-dialog";
-import { SplitDialog } from "./split-dialog";
 
 function prefillFrom(tx: ExpTransaction, categoryId: string | null): RulePrefill {
   const cleaned = tx.description.replace(/\s+[\d/.:#-]+$/, "").trim();
@@ -30,18 +29,14 @@ export function TxCategoryCell({
   tx,
   categories,
   accounts,
-  splits,
 }: {
   tx: ExpTransaction;
   categories: CategoryOption[];
   accounts: Array<{ id: string; name: string }>;
-  splits: Array<{ category_id: string; share: number }>;
 }) {
   const [pending, start] = useTransition();
   const [ruleOpen, setRuleOpen] = useState(false);
-  const [splitOpen, setSplitOpen] = useState(false);
   const categoryId = tx.category_id ?? null;
-  const labelOf = new Map(categories.map((c) => [c.id, c.label]));
 
   if (tx.is_internal_transfer) {
     return <Badge variant="secondary">внутренний перевод</Badge>;
@@ -49,16 +44,7 @@ export function TxCategoryCell({
 
   return (
     <div className={`flex flex-wrap items-center gap-1 ${pending ? "opacity-50" : ""}`}>
-      {splits.length >= 2 ? (
-        <button type="button" className="text-left text-xs" onClick={() => setSplitOpen(true)}>
-          {splits.map((s) => (
-            <div key={s.category_id}>
-              {Math.round(s.share * 100)}% {labelOf.get(s.category_id) ?? "?"}
-            </div>
-          ))}
-        </button>
-      ) : (
-        <select
+      <select
           className={`${SELECT_CLASS} w-48 ${!categoryId ? "border-warn/60" : ""}`}
           value={categoryId ?? ""}
           disabled={pending}
@@ -76,9 +62,7 @@ export function TxCategoryCell({
           <option value="">— без категории —</option>
           {categories.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
         </select>
-      )}
       <Button type="button" variant="ghost" size="sm" title="Создать правило из этой транзакции" onClick={() => setRuleOpen(true)}>⚡</Button>
-      <Button type="button" variant="ghost" size="sm" title="Разделить между категориями" onClick={() => setSplitOpen(true)}>÷</Button>
       <RuleDialog
         open={ruleOpen}
         onOpenChange={setRuleOpen}
@@ -86,16 +70,6 @@ export function TxCategoryCell({
         accounts={accounts}
         categories={categories}
       />
-      {splitOpen ? (
-        <SplitDialog
-          transactionId={tx.id}
-          description={tx.description}
-          categories={categories}
-          initial={splits}
-          open={splitOpen}
-          onOpenChange={setSplitOpen}
-        />
-      ) : null}
     </div>
   );
 }
