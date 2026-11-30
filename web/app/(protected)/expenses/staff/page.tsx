@@ -1,4 +1,4 @@
-import { ExpensesNav } from "@/components/expenses/expenses-nav";
+import { SettingsNav } from "@/components/expenses/settings-nav";
 import { StaffDialog } from "@/components/expenses/staff-dialog";
 import { StaffImportDialog } from "@/components/expenses/staff-import-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -38,7 +38,7 @@ export default async function StaffPage() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-3">
           <h1 className="font-display text-4xl text-primary tracking-wider">ШТАТ</h1>
-          <ExpensesNav />
+          <SettingsNav />
         </div>
         <div className="flex flex-wrap gap-2">
           <StaffImportDialog candidates={candidates} defaultStart={`${now}-01`} />

@@ -1,4 +1,4 @@
-import { ExpensesNav } from "@/components/expenses/expenses-nav";
+import { SettingsNav } from "@/components/expenses/settings-nav";
 import { CategoryDialog } from "@/components/expenses/category-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,7 @@ export default async function CategoriesPage() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-3">
           <h1 className="font-display text-4xl text-primary tracking-wider">КАТЕГОРИИ</h1>
-          <ExpensesNav />
+          <SettingsNav />
         </div>
         <CategoryDialog
           parents={parentOptions}

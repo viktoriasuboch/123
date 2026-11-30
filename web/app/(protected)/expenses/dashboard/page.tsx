@@ -1,14 +1,8 @@
 import Link from "next/link";
-import { ExpensesNav } from "@/components/expenses/expenses-nav";
 import { DashboardFilters, type DashQuery } from "@/components/expenses/dashboard-filters";
-import { Badge } from "@/components/ui/badge";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import {
-  listExpAccounts,
-  listExpCategories,
-  listFxRates,
-  listTransactionsForPeriod,
-} from "@/lib/data/expenses";
+import { ExpensePivot, type PivotRowData } from "@/components/expenses/expense-pivot";
+import { TxList } from "@/components/expenses/tx-list";
+import { listExpAccounts, listExpCategories, listFxRates, listTransactionsForPeriod } from "@/lib/data/expenses";
 import {
   buildIncomePivot,
   buildPivot,
@@ -18,11 +12,10 @@ import {
   type Mode,
   type Pivot,
 } from "@/lib/expenses/analytics";
+import { categoryLabelMap, categoryOptions } from "@/lib/expenses/categories";
 import { addMonths, currentMonthKey, isMonthKey, monthsBetween, shortMonthLabel } from "@/lib/expenses/months";
-import { categoryLabelMap } from "@/lib/expenses/categories";
-import { fmtAmount } from "@/lib/expenses/format";
 import { LEGAL_ENTITY_LABEL, type LegalEntityValue } from "@/lib/schemas";
-import { fmtDate, fmtMoney } from "@/lib/calc";
+import { fmtMoney } from "@/lib/calc";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +26,7 @@ type SP = Promise<{
   account?: string;
   mode?: string;
   cat?: string;
-  sel?: string;
+  exact?: string;
   m?: string;
 }>;
 
@@ -53,8 +46,8 @@ export default async function ExpensesDashboardPage({ searchParams }: { searchPa
     mode,
   };
   const months = monthsBetween(from, to);
-  const catParam = sp.cat && UUID.test(sp.cat) ? sp.cat : null;
-  const sel = sp.sel === "all" || sp.sel === "none" || UUID.test(sp.sel ?? "") ? sp.sel! : null;
+  const cat = sp.cat === "all" || sp.cat === "none" || UUID.test(sp.cat ?? "") ? (sp.cat as string) : null;
+  const exact = sp.exact === "1";
   const selMonth = isMonthKey(sp.m) ? sp.m : null;
 
   const [accounts, categories, fx] = await Promise.all([
@@ -62,91 +55,133 @@ export default async function ExpensesDashboardPage({ searchParams }: { searchPa
     listExpCategories(),
     listFxRates(addMonths(from, -24), to),
   ]);
-  const scopedAccounts = accounts.filter(
+  const scoped = accounts.filter(
     (a) => (!query.entity || a.legal_entity === query.entity) && (!query.account || a.id === query.account),
   );
-  const accountIds = query.entity || query.account ? scopedAccounts.map((a) => a.id) : null;
-  const txs = await listTransactionsForPeriod(from, to, accountIds);
+  const txs = await listTransactionsForPeriod(from, to, query.entity || query.account ? scoped.map((a) => a.id) : null);
   const portions = expandPortions(txs, mode);
   const fxt = fxTable(fx);
+  const catOptions = categoryOptions(categories);
+  const catLabel = categoryLabelMap(categories);
+  const accountName = new Map(accounts.map((a) => [a.id, a.name]));
 
-  const topPivot = buildPivot(portions, categories, months, fxt, { kind: "top" });
-  const drillCat = catParam ? categories.find((c) => c.id === catParam && !c.parent_id) ?? null : null;
-  const pivot = drillCat ? buildPivot(portions, categories, months, fxt, { kind: "children", parentId: drillCat.id }) : topPivot;
-  const entityOf = new Map(accounts.map((a) => [a.id, a.legal_entity ?? "none"]));
-  const incomePivot = buildIncomePivot(
+  const base = new URLSearchParams({ from, to, mode });
+  if (query.entity) base.set("entity", query.entity);
+  if (query.account) base.set("account", query.account);
+  const href = (extra: Record<string, string>) => `/expenses/dashboard?${new URLSearchParams({ ...Object.fromEntries(base), ...extra })}`;
+  const backHref = `/expenses/dashboard?${base}`;
+  const period = `${shortMonthLabel(from)} — ${shortMonthLabel(to)}`;
+
+  if (cat) {
+    const id = cat === "all" ? "all" : cat === "none" ? null : cat;
+    const isTop = id !== null && id !== "all" && categories.some((c) => c.id === id && !c.parent_id);
+    const drill = drillRows(portions, categories, fxt, {
+      categoryId: id,
+      includeChildren: isTop && !exact,
+      month: selMonth,
+      months,
+    }).filter((d) => !exact || d.category_id === id);
+    const total = drill.reduce((s, d) => s + (d.usd ?? 0), 0);
+    const title =
+      cat === "all" ? "Все расходы" : cat === "none" ? "Без категории" : `${catLabel.get(cat) ?? "Категория"}${exact ? " (без подкатегории)" : ""}`;
+    return (
+      <div className="space-y-5">
+        <Link href={backHref} className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground hover:text-foreground">
+          ← Дашборд
+        </Link>
+        <header className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="font-display text-3xl text-primary tracking-wide">{title}</h1>
+            <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground mt-1">
+              {selMonth ? shortMonthLabel(selMonth) : period} · {mode === "amortized" ? "с амортизацией" : "по факту оплаты"}
+            </p>
+          </div>
+          <div className="text-right">
+            <div className="font-display text-3xl">{fmtMoney(total)}</div>
+            <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">{drill.length} транзакций</div>
+          </div>
+        </header>
+        {selMonth ? (
+          <div className="flex flex-wrap gap-1 font-mono text-[10px] uppercase tracking-[0.12em]">
+            <Link href={href({ cat, ...(exact ? { exact: "1" } : {}) })} className="px-2 py-1 rounded border border-border hover:border-primary/60">весь период</Link>
+            {months.map((m) => (
+              <Link key={m} href={href({ cat, m, ...(exact ? { exact: "1" } : {}) })} className={`px-2 py-1 rounded border ${m === selMonth ? "border-primary/60 text-primary" : "border-border hover:border-primary/60"}`}>
+                {shortMonthLabel(m)}
+              </Link>
+            ))}
+          </div>
+        ) : null}
+        {drill.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Транзакций нет.</p>
+        ) : (
+          <TxList
+            rows={drill.slice(0, 1000).map((d) => ({ tx: d.tx, amount: d.amount, month: d.month, usd: d.usd }))}
+            categories={catOptions}
+            accountName={accountName}
+            showUsd
+          />
+        )}
+      </div>
+    );
+  }
+
+  const top = buildPivot(portions, categories, months, fxt, { kind: "top" });
+  const hasChildren = new Set(categories.filter((c) => c.parent_id).map((c) => c.parent_id as string));
+  const toCells = (p: Pivot["rows"][number], catKey: string, extra: Record<string, string> = {}) =>
+    months.map((m) => ({ value: p.cells.get(m) ?? 0, href: href({ cat: catKey, m, ...extra }) }));
+  const rows: PivotRowData[] = top.rows.map((r) => {
+    const key = r.id ?? "none";
+    const children =
+      r.id && hasChildren.has(r.id)
+        ? buildPivot(portions, categories, months, fxt, { kind: "children", parentId: r.id }).rows.map((ch) => {
+            const self = ch.id?.endsWith(":self") ?? false;
+            const chId = self ? (r.id as string) : (ch.id as string);
+            const extra: Record<string, string> = self ? { exact: "1" } : {};
+            return {
+              key: ch.id ?? `${key}-x`,
+              label: ch.label,
+              href: href({ cat: chId, ...extra }),
+              cells: toCells(ch, chId, extra),
+              total: ch.total,
+            };
+          })
+        : undefined;
+    return {
+      key,
+      label: r.label,
+      href: href({ cat: key }),
+      cells: toCells(r, key),
+      total: r.total,
+      warn: r.id === null,
+      children,
+    };
+  });
+
+  const monthsWithData = months.filter((m) => (top.columnTotals.get(m) ?? 0) > 0).length;
+  const avg = monthsWithData > 0 ? top.total / monthsWithData : 0;
+  const top5 = top.rows.filter((r) => r.id !== null).slice().sort((a, b) => b.total - a.total).slice(0, 5);
+  const maxMonth = Math.max(0, ...months.map((m) => top.columnTotals.get(m) ?? 0));
+  const income = buildIncomePivot(
     portions,
-    entityOf,
+    new Map(accounts.map((a) => [a.id, a.legal_entity ?? "none"])),
     (e) => (e === "none" ? "Без юрлица" : (LEGAL_ENTITY_LABEL[e as LegalEntityValue] ?? e)),
     months,
     fxt,
   );
-  const accountName = new Map(accounts.map((a) => [a.id, a.name]));
-  const catLabel = categoryLabelMap(categories);
-  const hasChildren = new Set(categories.filter((c) => c.parent_id).map((c) => c.parent_id as string));
-
-  const base = new URLSearchParams();
-  base.set("from", from);
-  base.set("to", to);
-  if (query.entity) base.set("entity", query.entity);
-  if (query.account) base.set("account", query.account);
-  base.set("mode", mode);
-  const href = (extra: Record<string, string | null>) => {
-    const p = new URLSearchParams(base);
-    if (drillCat) p.set("cat", drillCat.id);
-    for (const [k, v] of Object.entries(extra)) {
-      if (v === null) p.delete(k);
-      else p.set(k, v);
-    }
-    return `/expenses/dashboard?${p}`;
-  };
-
-  const monthsWithData = months.filter((m) => (topPivot.columnTotals.get(m) ?? 0) > 0).length;
-  const avg = monthsWithData > 0 ? topPivot.total / monthsWithData : 0;
-  const top5 = topPivot.rows.filter((r) => r.id !== null).slice().sort((a, b) => b.total - a.total).slice(0, 5);
-  const maxMonth = Math.max(0, ...months.map((m) => topPivot.columnTotals.get(m) ?? 0));
-
-  let drill: ReturnType<typeof drillRows> = [];
-  let drillTitle = "";
-  if (sel) {
-    const selId = sel === "all" ? "all" : sel === "none" ? null : sel.replace(/:self$/, "");
-    const includeChildren = !drillCat && sel !== "all" && sel !== "none";
-    drill = drillRows(portions, categories, fxt, {
-      categoryId: selId,
-      includeChildren,
-      month: selMonth,
-      months,
-    });
-    if (sel.endsWith(":self")) drill = drill.filter((d) => d.category_id === selId);
-    const what = sel === "all" ? "Все категории" : sel === "none" ? "Без категории" : (catLabel.get(selId as string) ?? "Категория");
-    drillTitle = `${what} · ${selMonth ? shortMonthLabel(selMonth) : `${shortMonthLabel(from)} — ${shortMonthLabel(to)}`}`;
-  }
-  const drillTotal = drill.reduce((s, d) => s + (d.usd ?? 0), 0);
 
   return (
     <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="space-y-3">
-          <h1 className="font-display text-4xl text-primary tracking-wider">ДАШБОРД РАСХОДОВ</h1>
-          <ExpensesNav />
-        </div>
-        <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
-          {shortMonthLabel(from)} — {shortMonthLabel(to)} · {mode === "amortized" ? "с амортизацией" : "по факту оплаты"} · USD
-        </div>
-      </header>
-
       <DashboardFilters query={query} accounts={accounts.map((a) => ({ id: a.id, name: a.name }))} />
 
-      {topPivot.missingFx.size > 0 ? (
+      {top.missingFx.size > 0 ? (
         <div className="rounded-md border border-warn/50 bg-card p-3 text-sm">
-          <span className="text-warn font-medium">Нет курса к USD:</span>{" "}
-          {[...topPivot.missingFx].sort().join(", ")} — {topPivot.skipped} транзакций не вошли в суммы.{" "}
+          <span className="text-warn font-medium">Нет курса к USD:</span> {[...top.missingFx].sort().join(", ")} — {top.skipped} транзакций не вошли в суммы.{" "}
           <Link href="/expenses/fx" className="underline">Курсы</Link>
         </div>
       ) : null}
 
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Всего за период" value={fmtMoney(topPivot.total)} />
+        <Stat label={`Всего · ${period}`} value={fmtMoney(top.total)} />
         <Stat label="В среднем в месяц" value={fmtMoney(avg)} sub={`${monthsWithData} мес с данными`} />
         <div className="rounded-md border bg-card p-4">
           <div className="font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground">Топ категорий</div>
@@ -154,7 +189,7 @@ export default async function ExpensesDashboardPage({ searchParams }: { searchPa
             <ol className="mt-1 space-y-0.5 text-sm">
               {top5.map((r) => (
                 <li key={r.id} className="flex justify-between gap-2">
-                  <span className="truncate">{r.label}</span>
+                  <Link href={href({ cat: r.id as string })} className="truncate hover:text-primary">{r.label}</Link>
                   <span className="font-mono">{fmtMoney(r.total)}</span>
                 </li>
               ))}
@@ -165,10 +200,10 @@ export default async function ExpensesDashboardPage({ searchParams }: { searchPa
           <div className="font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground">Динамика</div>
           <div className="mt-2 flex items-end gap-1 h-16">
             {months.map((m) => {
-              const v = topPivot.columnTotals.get(m) ?? 0;
+              const v = top.columnTotals.get(m) ?? 0;
               const h = maxMonth > 0 ? Math.max(2, Math.round((v / maxMonth) * 100)) : 2;
               return (
-                <Link key={m} href={href({ sel: "all", m })} title={`${shortMonthLabel(m)}: ${fmtMoney(v)}`} className="flex-1 flex flex-col justify-end h-full">
+                <Link key={m} href={href({ cat: "all", m })} title={`${shortMonthLabel(m)}: ${fmtMoney(v)}`} className="flex-1 flex flex-col justify-end h-full">
                   <div className="w-full rounded-sm bg-primary/70 hover:bg-primary" style={{ height: `${h}%` }} />
                 </Link>
               );
@@ -180,80 +215,44 @@ export default async function ExpensesDashboardPage({ searchParams }: { searchPa
         </div>
       </section>
 
-      <section className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
-          <Link href={href({ cat: null, sel: null, m: null })} className={drillCat ? "hover:text-foreground" : "text-foreground"}>Все категории</Link>
-          {drillCat ? <><span>›</span><span className="text-foreground">{drillCat.name}</span></> : null}
-          <span className="ml-auto normal-case tracking-normal">клик по строке — подкатегории, по ячейке — транзакции</span>
-        </div>
-        <PivotTable
-          pivot={pivot}
-          rowHref={(r) => {
-            if (r.id === null) return href({ sel: "none", m: null });
-            if (!drillCat && hasChildren.has(r.id)) return href({ cat: r.id, sel: null, m: null });
-            return href({ sel: r.id, m: null });
-          }}
-          cellHref={(r, m) => href({ sel: r.id === null ? "none" : r.id, m })}
-          colHref={(m) => href({ sel: "all", m })}
-          totalHref={href({ sel: "all", m: null })}
-        />
-      </section>
+      <ExpensePivot
+        monthLabels={months.map(shortMonthLabel)}
+        rows={rows}
+        totals={months.map((m) => top.columnTotals.get(m) ?? 0)}
+        totalsHrefs={months.map((m) => href({ cat: "all", m }))}
+        grandTotal={top.total}
+        grandHref={href({ cat: "all" })}
+      />
 
-      {sel ? (
-        <section className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-xl tracking-wide">
-              {drillTitle} <span className="text-muted-foreground text-base">· {drill.length} · {fmtMoney(drillTotal)}</span>
-            </h2>
-            <Link href={href({ sel: null, m: null })} className="font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground hover:text-foreground">закрыть</Link>
-          </div>
-          {drill.length === 0 ? <p className="text-sm text-muted-foreground">Пусто.</p> : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Дата</TableHead>
-                  <TableHead>Счёт</TableHead>
-                  <TableHead>Описание</TableHead>
-                  <TableHead>Категория</TableHead>
-                  <TableHead className="text-right">Сумма</TableHead>
-                  <TableHead className="text-right">USD</TableHead>
-                  <TableHead>Комментарий</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {drill.slice(0, 500).map((d, i) => (
-                  <TableRow key={`${d.tx.id}-${d.month}-${i}`}>
-                    <TableCell className="whitespace-nowrap">
-                      {fmtDate(d.tx.tx_date)}
-                      {d.month !== d.tx.tx_date.slice(0, 7) ? <div className="text-[10px] text-muted-foreground">→ {shortMonthLabel(d.month)}</div> : null}
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground whitespace-nowrap">{accountName.get(d.tx.account_id) ?? "?"}</TableCell>
-                    <TableCell className="max-w-sm truncate" title={d.tx.description}>
-                      {d.tx.description}
-                      {d.tx.amortize_months ? <Badge variant="outline" className="ml-1">разноска {d.tx.amortize_months} мес</Badge> : null}
-                    </TableCell>
-                    <TableCell className="text-xs">{d.category_id ? (catLabel.get(d.category_id) ?? "?") : <span className="text-warn">без категории</span>}</TableCell>
-                    <TableCell className="text-right font-mono whitespace-nowrap">
-                      {fmtAmount(d.amount, d.tx.currency)}
-                      {d.amount !== d.tx.amount ? <div className="text-[10px] text-muted-foreground">из {fmtAmount(d.tx.amount, d.tx.currency)}</div> : null}
-                    </TableCell>
-                    <TableCell className="text-right font-mono whitespace-nowrap">{d.usd === null ? <span className="text-warn">нет курса</span> : fmtMoney(d.usd)}</TableCell>
-                    <TableCell className="text-xs text-muted-foreground max-w-xs truncate">{d.tx.comment ?? ""}</TableCell>
-                  </TableRow>
+      {income.rows.length > 0 ? (
+        <section className="space-y-2">
+          <h2 className="font-display text-xl tracking-wide">
+            Поступления по юрлицам <span className="text-muted-foreground text-base">· {fmtMoney(income.total)}</span>
+          </h2>
+          <div className="overflow-x-auto rounded-md border">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b bg-muted/30 text-xs text-muted-foreground">
+                  <th className="px-3 py-2 text-left font-medium min-w-56">Юрлицо</th>
+                  {months.map((m) => <th key={m} className="px-3 py-2 text-right font-medium">{shortMonthLabel(m)}</th>)}
+                  <th className="px-3 py-2 text-right font-medium">Итого</th>
+                </tr>
+              </thead>
+              <tbody>
+                {income.rows.map((r) => (
+                  <tr key={r.id ?? "x"} className="border-b">
+                    <td className="px-3 py-2">{r.label}</td>
+                    {months.map((m) => (
+                      <td key={m} className="px-3 py-2 text-right font-mono text-xs">{(r.cells.get(m) ?? 0) > 0.005 ? fmtMoney(r.cells.get(m) ?? 0) : "·"}</td>
+                    ))}
+                    <td className="px-3 py-2 text-right font-mono text-xs">{fmtMoney(r.total)}</td>
+                  </tr>
                 ))}
-              </TableBody>
-            </Table>
-          )}
-          <Link href="/expenses/transactions" className="font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground hover:text-foreground">
-            → Все транзакции с правкой
-          </Link>
+              </tbody>
+            </table>
+          </div>
         </section>
       ) : null}
-
-      <section className="space-y-2">
-        <h2 className="font-display text-xl tracking-wide">Поступления по юрлицам <span className="text-muted-foreground text-base">· {fmtMoney(incomePivot.total)}</span></h2>
-        {incomePivot.rows.length === 0 ? <p className="text-sm text-muted-foreground">Поступлений за период нет.</p> : <PivotTable pivot={incomePivot} />}
-      </section>
     </div>
   );
 }
@@ -264,70 +263,6 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
       <div className="font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground">{label}</div>
       <div className="font-display text-3xl mt-1">{value}</div>
       {sub ? <div className="text-xs text-muted-foreground">{sub}</div> : null}
-    </div>
-  );
-}
-
-function PivotTable({
-  pivot,
-  rowHref,
-  cellHref,
-  colHref,
-  totalHref,
-}: {
-  pivot: Pivot;
-  rowHref?: (r: Pivot["rows"][number]) => string;
-  cellHref?: (r: Pivot["rows"][number], m: string) => string;
-  colHref?: (m: string) => string;
-  totalHref?: string;
-}) {
-  const cell = (v: number | undefined) => (v && v > 0.005 ? fmtMoney(v) : <span className="text-muted-foreground/40">·</span>);
-  return (
-    <div className="overflow-x-auto rounded-md border">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead className="min-w-48">Категория</TableHead>
-            {pivot.months.map((m) => (
-              <TableHead key={m} className="text-right whitespace-nowrap">
-                {colHref ? <Link href={colHref(m)} className="hover:text-primary">{shortMonthLabel(m)}</Link> : shortMonthLabel(m)}
-              </TableHead>
-            ))}
-            <TableHead className="text-right">Итого</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {pivot.rows.length === 0 ? (
-            <TableRow><TableCell colSpan={pivot.months.length + 2} className="text-muted-foreground">Нет данных за период.</TableCell></TableRow>
-          ) : null}
-          {pivot.rows.map((r) => (
-            <TableRow key={r.id ?? "none"} className={r.id === null ? "text-warn" : ""}>
-              <TableCell className="font-medium">
-                {rowHref ? <Link href={rowHref(r)} className="hover:text-primary">{r.label}</Link> : r.label}
-              </TableCell>
-              {pivot.months.map((m) => (
-                <TableCell key={m} className="text-right font-mono whitespace-nowrap">
-                  {cellHref && (r.cells.get(m) ?? 0) > 0.005 ? <Link href={cellHref(r, m)} className="hover:text-primary">{cell(r.cells.get(m))}</Link> : cell(r.cells.get(m))}
-                </TableCell>
-              ))}
-              <TableCell className="text-right font-mono font-medium whitespace-nowrap">
-                {rowHref ? <Link href={rowHref(r)} className="hover:text-primary">{fmtMoney(r.total)}</Link> : fmtMoney(r.total)}
-              </TableCell>
-            </TableRow>
-          ))}
-          <TableRow className="bg-muted/30 font-medium">
-            <TableCell>Итого</TableCell>
-            {pivot.months.map((m) => (
-              <TableCell key={m} className="text-right font-mono whitespace-nowrap">
-                {colHref ? <Link href={colHref(m)} className="hover:text-primary">{cell(pivot.columnTotals.get(m))}</Link> : cell(pivot.columnTotals.get(m))}
-              </TableCell>
-            ))}
-            <TableCell className="text-right font-mono whitespace-nowrap">
-              {totalHref ? <Link href={totalHref} className="hover:text-primary">{fmtMoney(pivot.total)}</Link> : fmtMoney(pivot.total)}
-            </TableCell>
-          </TableRow>
-        </TableBody>
-      </Table>
     </div>
   );
 }

@@ -21,6 +21,7 @@ import {
   FxRate,
   LegalEntity,
   StagedPayload,
+  TxEditInput,
   Uuid,
   type ExpRule,
   type StagedTransaction,
@@ -560,6 +561,54 @@ export async function setTransactionCategory(id: string, categoryId: string | nu
     .eq("id", id);
   if (error) throw error;
   revalidateExpenses();
+}
+
+/**
+ * Save the edit dialog: category, comment, internal flag. When the user
+ * asks for it, also create a "description contains" rule with the same
+ * result and run it over the uncategorised queue.
+ */
+export async function updateTransaction(id: string, raw: unknown): Promise<{ applied: number }> {
+  await requireAdmin();
+  Uuid.parse(id);
+  const input = TxEditInput.parse(raw);
+  const { data: before, error: readErr } = await sb()
+    .from("exp_transactions")
+    .select("is_internal_transfer, transfer_pair_id")
+    .eq("id", id)
+    .maybeSingle();
+  if (readErr) throw readErr;
+  if (!before) throw new Error("Транзакция не найдена");
+  const was = before as { is_internal_transfer: boolean; transfer_pair_id: string | null };
+  const patch = input.is_internal_transfer
+    ? { is_internal_transfer: true, category_id: null, rule_id: null, comment: input.comment.trim() || null }
+    : {
+        is_internal_transfer: false,
+        transfer_pair_id: null,
+        category_id: input.category_id,
+        rule_id: null,
+        comment: input.comment.trim() || null,
+      };
+  const { error } = await sb().from("exp_transactions").update(patch).eq("id", id);
+  if (error) throw error;
+  if (was.is_internal_transfer && !input.is_internal_transfer && was.transfer_pair_id) {
+    await sb().from("exp_transactions").update({ transfer_pair_id: null }).eq("id", was.transfer_pair_id);
+  }
+  let applied = 0;
+  if (input.rule_contains && (input.is_internal_transfer || input.category_id)) {
+    const { error: ruleErr } = await sb().from("exp_rules").insert({
+      name: input.rule_contains,
+      priority: 100,
+      is_active: true,
+      description_contains: input.rule_contains,
+      category_id: input.is_internal_transfer ? null : input.category_id,
+      mark_internal: input.is_internal_transfer,
+    });
+    if (ruleErr) throw ruleErr;
+    applied = await applyRulesToUncategorized();
+  }
+  revalidateExpenses();
+  return { applied };
 }
 
 /** One category for many rows at once; internal transfers are skipped. */

@@ -545,3 +545,12 @@ export const StagedPayload = z.object({
   warnings: z.array(z.string()),
 });
 export type StagedPayload = z.infer<typeof StagedPayload>;
+
+/** Edit dialog of one transaction: category, comment, internal flag and an optional rule to create from it. */
+export const TxEditInput = z.object({
+  category_id: Uuid.nullable(),
+  comment: z.string().max(2000),
+  is_internal_transfer: z.boolean(),
+  rule_contains: z.string().trim().min(2).max(200).nullable(),
+});
+export type TxEditInput = z.infer<typeof TxEditInput>;

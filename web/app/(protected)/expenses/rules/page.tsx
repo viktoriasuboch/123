@@ -1,6 +1,6 @@
-import { ExpensesNav } from "@/components/expenses/expenses-nav";
+import { SettingsNav } from "@/components/expenses/settings-nav";
 import { RuleDialog } from "@/components/expenses/rule-dialog";
-import { ReapplyRulesButton, RuleActiveToggle } from "@/components/expenses/rule-buttons";
+import { AutoPairButton, ReapplyRulesButton, RuleActiveToggle } from "@/components/expenses/rule-buttons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -27,13 +27,14 @@ export default async function RulesPage() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-3">
           <h1 className="font-display text-4xl text-primary tracking-wider">ПРАВИЛА</h1>
-          <ExpensesNav />
+          <SettingsNav />
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link href="/expenses/transactions?uncat=1" className="font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground hover:text-foreground">
+          <Link href="/expenses/transactions" className="font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground hover:text-foreground">
             Без категории: {uncategorized}
           </Link>
           <ReapplyRulesButton />
+          <AutoPairButton />
           <RuleDialog
             accounts={accountOptions}
             categories={catOptions}

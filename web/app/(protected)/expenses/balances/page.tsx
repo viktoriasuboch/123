@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { ExpensesNav } from "@/components/expenses/expenses-nav";
 import { BalanceCell } from "@/components/expenses/balance-cell";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { listAllBalances, listExpAccounts, listFxRates } from "@/lib/data/expenses";
@@ -47,7 +46,6 @@ export default async function BalancesPage({ searchParams }: { searchParams: SP 
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-3">
           <h1 className="font-display text-4xl text-primary tracking-wider">БАЛАНСЫ</h1>
-          <ExpensesNav />
         </div>
         <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
           <Link href={`/expenses/balances?from=${addMonths(from, -12)}&to=${to}`} className="hover:text-foreground">← раньше</Link>

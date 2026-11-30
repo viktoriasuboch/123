@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { ExpensesNav } from "@/components/expenses/expenses-nav";
 import { ForecastCell, LockMonthButton } from "@/components/expenses/forecast-cells";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -64,7 +63,6 @@ export default async function ForecastPage({ searchParams }: { searchParams: SP 
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-3">
           <h1 className="font-display text-4xl text-primary tracking-wider">ПРОГНОЗ</h1>
-          <ExpensesNav />
         </div>
         <div className="flex flex-wrap items-center gap-3 font-mono text-[10px] uppercase tracking-[0.15em]">
           <span className="text-muted-foreground">Среднее за</span>

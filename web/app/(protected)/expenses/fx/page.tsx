@@ -1,4 +1,4 @@
-import { ExpensesNav } from "@/components/expenses/expenses-nav";
+import { SettingsNav } from "@/components/expenses/settings-nav";
 import { FxCell, RefreshMissingButton, RefreshMonthButton } from "@/components/expenses/fx-cells";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { earliestTransactionMonth, listFxRates } from "@/lib/data/expenses";
@@ -23,7 +23,7 @@ export default async function FxPage() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-3">
           <h1 className="font-display text-4xl text-primary tracking-wider">КУРСЫ К USD</h1>
-          <ExpensesNav />
+          <SettingsNav />
         </div>
         <RefreshMissingButton />
       </header>

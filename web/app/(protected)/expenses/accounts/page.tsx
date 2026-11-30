@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ExpensesNav } from "@/components/expenses/expenses-nav";
+import { SettingsNav } from "@/components/expenses/settings-nav";
 import { AccountDialog } from "@/components/expenses/account-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,7 +27,7 @@ export default async function AccountsPage() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-3">
           <h1 className="font-display text-4xl text-primary tracking-wider">СЧЕТА</h1>
-          <ExpensesNav />
+          <SettingsNav />
         </div>
         <AccountDialog
           parsers={parsers}

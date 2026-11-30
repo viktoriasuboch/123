@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ExpensesNav } from "@/components/expenses/expenses-nav";
+import { SettingsNav } from "@/components/expenses/settings-nav";
 import { UploadStatementForm } from "@/components/expenses/upload-statement-form";
 import { ManualTransactionDialog } from "@/components/expenses/manual-transaction-dialog";
-import { AmortizeBadge } from "@/components/expenses/amortize-badge";
+import { TxList } from "@/components/expenses/tx-list";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -18,10 +18,12 @@ import {
   getExpAccount,
   listAccountBalances,
   listAccountTransactions,
+  listExpCategories,
   listExpImports,
 } from "@/lib/data/expenses";
+import { categoryOptions } from "@/lib/expenses/categories";
 import { getParser, listParsers } from "@/lib/expenses/parsers";
-import { fmtAmount, fmtSigned } from "@/lib/expenses/format";
+import { fmtAmount } from "@/lib/expenses/format";
 import { ACCOUNT_KIND_LABEL, LEGAL_ENTITY_LABEL } from "@/lib/schemas";
 import { fmtDate } from "@/lib/calc";
 
@@ -34,11 +36,12 @@ export default async function AccountPage({ params }: { params: Params }) {
   const account = await getExpAccount(id);
   if (!account) notFound();
 
-  const [imports, transactions, txCount, balances] = await Promise.all([
+  const [imports, transactions, txCount, balances, categories] = await Promise.all([
     listExpImports(id),
     listAccountTransactions(id, 50),
     countAccountTransactions(id),
     listAccountBalances(id),
+    listExpCategories(),
   ]);
 
   const pinned = account.parser_kind ? getParser(account.parser_kind) : null;
@@ -66,7 +69,7 @@ export default async function AccountPage({ params }: { params: Params }) {
               {account.bank ? ` · ${account.bank}` : ""} · {(account.legal_entity ? LEGAL_ENTITY_LABEL[account.legal_entity] : "без юрлица")} · {account.currency}
             </p>
           </div>
-          <ExpensesNav />
+          <SettingsNav />
         </div>
       </header>
 
@@ -156,41 +159,15 @@ export default async function AccountPage({ params }: { params: Params }) {
         {transactions.length === 0 ? (
           <p className="text-sm text-muted-foreground">Транзакций пока нет.</p>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Дата</TableHead>
-                <TableHead>Описание</TableHead>
-                <TableHead>Контрагент</TableHead>
-                <TableHead className="text-right">Сумма</TableHead>
-                <TableHead>Пометки</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {transactions.map((t) => (
-                <TableRow key={t.id}>
-                  <TableCell className="whitespace-nowrap">{fmtDate(t.tx_date)}</TableCell>
-                  <TableCell className="max-w-md truncate" title={t.description}>
-                    {t.description}
-                    {t.comment ? <div className="text-xs text-muted-foreground">{t.comment}</div> : null}
-                  </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">{t.counterparty ?? "—"}</TableCell>
-                  <TableCell className={`text-right font-mono whitespace-nowrap ${t.direction === "income" ? "text-good" : ""}`}>
-                    {fmtSigned(t.amount, t.direction, t.currency)}
-                  </TableCell>
-                  <TableCell className="space-x-1">
-                    {t.source === "manual" ? <Badge variant="outline">вручную</Badge> : null}
-                    {t.is_internal_transfer ? <Badge variant="secondary">внутренний</Badge> : null}
-                    {!t.category_id && !t.is_internal_transfer ? <Badge variant="outline">без категории</Badge> : null}
-                    <AmortizeBadge tx={t} suggested={null} />
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <TxList
+            rows={transactions.map((tx) => ({ tx }))}
+            categories={categoryOptions(categories)}
+            accountName={new Map([[account.id, account.name]])}
+          />
         )}
         {txCount > transactions.length ? (
-          <p className="text-xs text-muted-foreground">Показаны последние {transactions.length}. Полный список — в разделе «Транзакции» (этап 3).</p>
+          <p className="text-xs text-muted-foreground">Показаны последние {transactions.length}. Все — во вкладке{" "}
+            <Link href={`/expenses/transactions?view=all&account=${account.id}`} className="underline">Транзакции · Все</Link>.</p>
         ) : null}
       </section>
     </div>
