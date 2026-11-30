@@ -11,7 +11,7 @@ const HEADERS: Array<[Col, RegExp]> = [
   ["description", /^(description|details|memo|narrative|transaction details|transaction description|tytuł|opis|описание|назначение)$/i],
   ["counterparty", /^(payee|merchant|counterparty|name|beneficiary|payer\/payee|nadawca\/odbiorca|контрагент)$/i],
   ["ref", /^(reference|transaction id|transaction reference|id|ref|check number|check #|номер операции|nr transakcji)$/i],
-  ["balance", /^(balance|running balance|closing balance|saldo|остаток)$/i],
+  ["balance", /^(balance|running balance|running bal\.?|closing balance|saldo|остаток)$/i],
   ["type", /^(type|transaction type|credit\/debit|typ)$/i],
 ];
 
@@ -74,12 +74,15 @@ export function mapTable(rows: string[][]): ParsedStatement {
   const body = rows.slice(head.index + 1);
   const dayFirst = guessDayFirst(body, cols.get("date")!);
   const txs: Array<ParsedTransaction & { order: number }> = [];
+  let zeroRows = 0;
   body.forEach((r, idx) => {
     const date = parseDate(cell(r, cols.get("date")), dayFirst);
     if (!date) {
       if (r.some((c) => c.trim())) warnings.push(`Строка ${head.index + idx + 2}: нет даты, пропущена`);
       return;
     }
+    const rawDescription = cell(r, cols.get("description"));
+    if (/^(beginning|ending|opening|closing) balance\b/i.test(rawDescription)) return;
     let signed: number | null = null;
     if (cols.has("amount")) {
       signed = parseAmount(cell(r, cols.get("amount")));
@@ -91,8 +94,12 @@ export function mapTable(rows: string[][]): ParsedStatement {
       if (debit !== null && debit !== 0) signed = -Math.abs(debit);
       else if (credit !== null && credit !== 0) signed = Math.abs(credit);
     }
-    if (signed === null || signed === 0) {
-      warnings.push(`Строка ${head.index + idx + 2}: нет суммы, пропущена`);
+    if (signed === 0 || (signed === null && cell(r, cols.get("amount")) === "")) {
+      zeroRows++;
+      return;
+    }
+    if (signed === null) {
+      warnings.push(`Строка ${head.index + idx + 2}: сумма не распознана, пропущена`);
       return;
     }
     const description = cell(r, cols.get("description")) || cell(r, cols.get("counterparty"));
@@ -110,6 +117,9 @@ export function mapTable(rows: string[][]): ParsedStatement {
       order: idx,
     });
   });
+  if (zeroRows > 0) {
+    warnings.push(`Пропущено строк с нулевой суммой: ${zeroRows} (например, отменённые банком комиссии)`);
+  }
   if (txs.length === 0) {
     return { transactions: [], period_from: null, period_to: null, closing_balance: null, warnings };
   }
