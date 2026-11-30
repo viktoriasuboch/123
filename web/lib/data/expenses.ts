@@ -14,6 +14,7 @@ import {
   FxRate,
 } from "@/lib/schemas";
 import { sortRules } from "@/lib/expenses/rules";
+import { addMonths } from "@/lib/expenses/months";
 
 const sb = () => createServerSupabase();
 
@@ -250,11 +251,11 @@ export async function listTransactionsForPeriod(
 ): Promise<ExpTransaction[]> {
   if (accountIds && accountIds.length === 0) return [];
   const fromDate = `${fromMonth}-01`;
-  const toDate = `${toMonth}-31`;
+  const beforeDate = `${addMonths(toMonth, 1)}-01`;
   let q = sb()
     .from("exp_transactions")
     .select("*")
-    .lte("tx_date", toDate)
+    .lt("tx_date", beforeDate)
     .or(`tx_date.gte.${fromDate},amortize_months.not.is.null`)
     .order("tx_date", { ascending: false })
     .limit(20000);
