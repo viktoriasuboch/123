@@ -112,9 +112,13 @@ function IssueRow({
   // the "✓ Готово" marker doesn't apply; and their per-cycle amount is the
   // monthly figure ÷ cycles-per-month.
   const isInterval = intervalStepDays(item.template.frequency) != null;
+  // Live run-rate from Projects. The schedule's stored amount is only the
+  // snapshot taken when it was last saved, so it goes stale the moment a
+  // rate or load changes; it stays as the fallback for a team of nobody.
+  const monthly = opt?.planned_monthly || item.template.amount;
   const shownAmount = isInterval
-    ? item.template.amount / cyclesPerMonth(item.template.frequency)
-    : item.template.amount;
+    ? monthly / cyclesPerMonth(item.template.frequency)
+    : monthly;
   const missed = item.daysUntil < 0;
   const when = missed
     ? `${-item.daysUntil} дн. назад`

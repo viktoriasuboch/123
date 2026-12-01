@@ -76,6 +76,9 @@ export function InvoicesCalendar({
   const monthRange = monthRangeFor(anchorDate);
   const weekRange = weekRangeFor(anchorDate);
 
+  const plannedByProject = new Map(
+    projectOptions.map((p) => [p.id, p.planned_monthly]),
+  );
   const events =
     view === "week"
       ? buildEvents(
@@ -84,8 +87,16 @@ export function InvoicesCalendar({
           templates,
           reminders,
           projects,
+          plannedByProject,
         )
-      : buildEvents(monthRange, invoices, templates, reminders, projects);
+      : buildEvents(
+          monthRange,
+          invoices,
+          templates,
+          reminders,
+          projects,
+          plannedByProject,
+        );
 
   const label =
     view === "month"
@@ -454,6 +465,7 @@ function buildEvents(
   templates: InvoiceTemplate[],
   reminders: DocumentReminder[],
   projects: Map<string, { id: string; name: string }>,
+  plannedByProject: Map<string, number>,
 ): Map<string, DayEvent[]> {
   const events = new Map<string, DayEvent[]>();
   const push = (iso: string, ev: DayEvent) => {
@@ -517,10 +529,13 @@ function buildEvents(
       // a reminder set up on the 22nd shouldn't back-fill the 9th.
       const created = t.created_at ? t.created_at.slice(0, 10) : null;
       if (created && iso < created) continue;
+      // Live run-rate from Projects; the schedule's stored amount is a
+      // snapshot from its last save and only serves as the fallback.
+      const monthly = plannedByProject.get(t.project_id) || t.amount;
       push(iso, {
         kind: "issue",
         title: projects.get(t.project_id)?.name ?? "—",
-        detail: `~${t.currency} ${formatAmount(t.amount)}`,
+        detail: `~${t.currency} ${formatAmount(monthly)}`,
         projectId: t.project_id,
         projectName: projects.get(t.project_id)?.name,
         template: t,
