@@ -45,9 +45,10 @@ export function isUpworkTable(rows: string[][]): boolean {
 
 /**
  * Upwork «Transactions» CSV, one file per profile. VAT rows are folded into
- * the fee they belong to (same Transaction ID); a group with a «Payment»
- * row was paid by card and is skipped — that expense comes from the card
- * statement, so counting it here would double it.
+ * the fee they belong to (same Transaction ID). A group with a «Payment»
+ * row was paid by card: that part comes from the card statement, so only
+ * what the balance covered (group net) is kept; fully card-paid groups are
+ * skipped.
  */
 export function mapUpwork(rows: string[][]): ParsedStatement {
   const head = rows[0].map((c) => c.trim());
@@ -81,10 +82,33 @@ export function mapUpwork(rows: string[][]): ParsedStatement {
   const warnings: string[] = [];
   const txs: Array<{ order: number; tx: ParsedTransaction }> = [];
   let cardPaid = 0;
+  let partial = 0;
   const unknown = new Set<string>();
   for (const g of groups.values()) {
-    if (g.some((r) => r.type === "Payment")) {
-      cardPaid++;
+    const payment = g.filter((r) => r.type === "Payment");
+    if (payment.length) {
+      const net = round2(g.reduce((sum, r) => sum + r.amount, 0));
+      const card = round2(payment.reduce((sum, r) => sum + r.amount, 0));
+      if (net === 0) {
+        cardPaid++;
+        continue;
+      }
+      const head =
+        g.find((r) => r.type !== "VAT" && r.type !== "Payment") ?? g[0];
+      const last = g.reduce((a, b) => (b.order < a.order ? b : a));
+      partial++;
+      txs.push({
+        order: last.order,
+        tx: {
+          tx_date: head.date,
+          amount: Math.abs(net),
+          direction: net < 0 ? "expense" : "income",
+          description: `Upwork · ${KIND[head.type] ?? head.type} · ${head.summary} (с баланса; картой ${card.toFixed(2)})`,
+          counterparty: head.client || null,
+          operation_ref: head.ref || head.group || null,
+          balance_after: last.balance,
+        },
+      });
       continue;
     }
     const vat = g.filter((r) => r.type === "VAT");
@@ -143,6 +167,10 @@ export function mapUpwork(rows: string[][]): ParsedStatement {
       }
     }
   }
+  if (partial)
+    warnings.push(
+      `${partial} покупок оплачены частично картой — в расход взята только часть с баланса Upwork`,
+    );
   if (cardPaid)
     warnings.push(
       `${cardPaid} покупок оплачены картой — пропущены, расход берётся из выписки карты`,
