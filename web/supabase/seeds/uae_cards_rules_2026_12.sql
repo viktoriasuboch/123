@@ -30,3 +30,10 @@ insert into public.exp_rules (name, priority, is_active, account_id, direction, 
 select v.name, v.prio, true, acc.id, v.direction, v.contains, cat.id, v.internal
 from v join acc on acc.name = v.account left join cat on cat.path = v.path
 where not exists (select 1 from public.exp_rules r where r.name = v.name);
+
+-- 2026-12-01: Higgsfield = AI-видео для соцсетей (Арсений Тигин, Social Manager) → Маркетинг / Контент и агентства.
+insert into public.exp_rules (name, priority, is_active, account_id, direction, description_contains, category_id, mark_internal)
+select 'Higgsfield (AI-видео, Арсений Тигин)', 90, true, null, 'expense', 'Higgsfield', c.id, false
+from public.exp_categories c join public.exp_categories p on p.id = c.parent_id
+where p.name = 'Маркетинг' and c.name = 'Контент и агентства'
+  and not exists (select 1 from public.exp_rules where name = 'Higgsfield (AI-видео, Арсений Тигин)');
