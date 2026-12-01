@@ -20,7 +20,10 @@ import {
   listAccountTransactions,
   listExpCategories,
   listExpImports,
+  listTransactionsInCategories,
 } from "@/lib/data/expenses";
+import { addMonths, currentMonthKey, monthKeyOf, shortMonthLabel } from "@/lib/expenses/months";
+import { excludedCategoryIds } from "@/lib/expenses/payroll";
 import { categoryOptions } from "@/lib/expenses/categories";
 import { getParser, listParsers } from "@/lib/expenses/parsers";
 import { fmtAmount } from "@/lib/expenses/format";
@@ -43,6 +46,18 @@ export default async function AccountPage({ params }: { params: Params }) {
     listAccountBalances(id),
     listExpCategories(),
   ]);
+
+  const excluded = excludedCategoryIds(categories);
+  const now = currentMonthKey();
+  const payrollTxs = await listTransactionsInCategories([...excluded], addMonths(now, -5), now, id);
+  const payrollByMonth = new Map<string, { count: number; amount: number }>();
+  for (const t of payrollTxs) {
+    const m = monthKeyOf(t.tx_date);
+    const cur = payrollByMonth.get(m) ?? { count: 0, amount: 0 };
+    cur.count++;
+    cur.amount += t.direction === "expense" ? t.amount : -t.amount;
+    payrollByMonth.set(m, cur);
+  }
 
   const pinned = account.parser_kind ? getParser(account.parser_kind) : null;
   const accept = pinned
@@ -146,6 +161,34 @@ export default async function AccountPage({ params }: { params: Params }) {
               </div>
             ))}
           </div>
+        </section>
+      ) : null}
+
+      {payrollTxs.length > 0 ? (
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <h2 className="font-display text-xl tracking-wide">
+              ФОТ по выписке <span className="text-muted-foreground text-base">· не в расходах, 6 мес</span>
+            </h2>
+            <Link href="/expenses/payroll" className="text-xs text-muted-foreground hover:text-primary">
+              Ввод ФОТ вручную →
+            </Link>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {[...payrollByMonth.entries()].map(([m, v]) => (
+              <Link key={m} href={`/expenses/payroll?m=${m}`} className="rounded border bg-card px-3 py-2 text-sm hover:border-primary/60">
+                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
+                  {shortMonthLabel(m)} · {v.count}
+                </div>
+                {fmtAmount(v.amount, account.currency)}
+              </Link>
+            ))}
+          </div>
+          <TxList
+            rows={payrollTxs.map((tx) => ({ tx }))}
+            categories={categoryOptions(categories)}
+            accountName={new Map([[account.id, account.name]])}
+          />
         </section>
       ) : null}
 

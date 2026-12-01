@@ -37,6 +37,8 @@ export default async function CategoriesPage() {
                     <span className="font-display text-xl tracking-wide">{p.name}</span>
                     {p.is_payroll ? <Badge variant="secondary">ФОТ</Badge> : null}
                     {p.default_amortize_months ? <Badge variant="outline">разноска {p.default_amortize_months} мес</Badge> : null}
+                    {p.excluded_from_expenses ? <Badge variant="outline">не в расходах</Badge> : null}
+                    {p.statement_share != null ? <Badge variant="outline">из выписок {fmtShare(p.statement_share)}</Badge> : null}
                     {p.is_active === false ? <Badge variant="outline">неактивна</Badge> : null}
                   </div>
                   <div className="flex gap-1">
@@ -54,6 +56,8 @@ export default async function CategoriesPage() {
                           <span className="text-muted-foreground">›</span> {c.name}
                           {c.is_payroll ? <Badge variant="secondary">ФОТ</Badge> : null}
                           {c.default_amortize_months ? <Badge variant="outline">разноска {c.default_amortize_months} мес</Badge> : null}
+                          {c.excluded_from_expenses ? <Badge variant="outline">не в расходах</Badge> : null}
+                          {c.statement_share != null ? <Badge variant="outline">из выписок {fmtShare(c.statement_share)}</Badge> : null}
                         </span>
                         <CategoryDialog category={c} parents={parentOptions} trigger={<Button size="sm" variant="ghost">Изменить</Button>} />
                       </li>
@@ -67,4 +71,8 @@ export default async function CategoriesPage() {
       )}
     </div>
   );
+}
+
+function fmtShare(n: number): string {
+  return `${Math.round(n * 1000) / 10}%`;
 }

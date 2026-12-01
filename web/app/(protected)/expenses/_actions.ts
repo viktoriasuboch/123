@@ -7,6 +7,7 @@ import { requireAdmin } from "@/lib/auth";
 import { createServerSupabase } from "@/lib/supabase/server";
 import {
   Currency,
+  ExpAccount,
   ExpAccountInsert,
   ExpAccountUpdate,
   ExpBalance,
@@ -20,6 +21,7 @@ import {
   ExpTransactionInsert,
   FxRate,
   LegalEntity,
+  PayrollMonthInput,
   StagedPayload,
   TxEditInput,
   Uuid,
@@ -31,6 +33,7 @@ import {
   getExpAccount,
   getExpImport,
   listAllExpTransactionsLight,
+  listExpAccounts,
   listDevRegistryCandidates,
   listExpCategories,
   listExpRules,
@@ -43,6 +46,7 @@ import { findTransferPairs } from "@/lib/expenses/transfers";
 import { syncFxMissing, syncFxMonth, type FxSyncResult } from "@/lib/expenses/fx-sync";
 import { addMonths, currentMonthKey, isMonthKey } from "@/lib/expenses/months";
 import { monthStart } from "@/lib/expenses/format";
+import { PAYROLL_KINDS, payrollAccountName, payrollAccounts, payrollCategoryIds, payrollDedupHash } from "@/lib/expenses/payroll";
 import { fmtDate } from "@/lib/calc";
 
 const sb = () => createServerSupabase();
@@ -353,7 +357,19 @@ function categoryFields(formData: FormData) {
     is_active: formData.get("is_active") !== "false",
     is_payroll: formData.get("is_payroll") === "true",
     default_amortize_months: optStr(formData.get("default_amortize_months")),
+    excluded_from_expenses: formData.get("excluded_from_expenses") === "true",
+    statement_share: parseShare(optStr(formData.get("statement_share"))),
   };
+}
+
+function parseShare(raw: string | null): number | string | null {
+  if (!raw) return null;
+  const frac = raw.replace(/\s/g, "").match(/^(\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)$/);
+  const n = frac
+    ? Number(frac[1].replace(",", ".")) / Number(frac[2].replace(",", "."))
+    : Number(raw.replace(",", "."));
+  if (!Number.isFinite(n)) return raw;
+  return n === 1 ? null : Math.round(n * 1e6) / 1e6;
 }
 
 export async function createExpCategory(formData: FormData) {
@@ -375,7 +391,7 @@ export async function updateExpCategory(id: string, formData: FormData) {
   await requireAdmin();
   Uuid.parse(id);
   const parsed = ExpCategoryUpdate.safeParse(categoryFields(formData));
-  if (!parsed.success) throw new Error("Проверь поля категории");
+  if (!parsed.success) throw new Error("Проверь поля категории (доля — число от 0 до 1 или дробь вида 34/35)");
   const categories = await listExpCategories();
   const me = categories.find((c) => c.id === id);
   if (!me) throw new Error("Категория не найдена");
@@ -908,3 +924,67 @@ export async function lockForecastMonth(month: string, values: Array<{ category_
   revalidateExpenses();
   return rows.length;
 }
+
+/* ─── manual payroll ────────────────────────────────────────────────── */
+
+/** Upserts the month's manual payroll (USD) per legal entity; an empty cell removes its entry. */
+export async function savePayrollMonth(raw: unknown): Promise<{ saved: number; removed: number }> {
+  const user = await requireAdmin();
+  const parsed = PayrollMonthInput.safeParse(raw);
+  if (!parsed.success) throw new Error("Проверь суммы: только числа, без отрицательных");
+  const { month, entries } = parsed.data;
+  const [categories, accounts] = await Promise.all([listExpCategories(), listExpAccounts()]);
+  const catIds = payrollCategoryIds(categories);
+  if (catIds.size !== PAYROLL_KINDS.length) throw new Error("Не найдены подкатегории Зарплата / Бонусы / Соц. пакет у категории ФОТ");
+  const byEntity = payrollAccounts(accounts);
+
+  for (const e of new Set(entries.filter((x) => x.amount).map((x) => x.entity))) {
+    if (byEntity.has(e)) continue;
+    const { data, error } = await sb()
+      .from("exp_accounts")
+      .insert({ name: payrollAccountName(e), kind: "bank", legal_entity: e, currency: "USD", is_active: false, notes: "Технический счёт: ФОТ, внесённый вручную на вкладке «ФОТ» (USD)." })
+      .select("*")
+      .single();
+    if (error) throw error;
+    byEntity.set(e, ExpAccount.parse(data));
+  }
+
+  const upserts: Array<Record<string, unknown>> = [];
+  let removed = 0;
+  for (const x of entries) {
+    const account = byEntity.get(x.entity);
+    const dedup_hash = payrollDedupHash(month, x.kind);
+    if (!x.amount) {
+      if (!account) continue;
+      const { count, error } = await sb()
+        .from("exp_transactions")
+        .delete({ count: "exact" })
+        .eq("account_id", account.id)
+        .eq("dedup_hash", dedup_hash);
+      if (error) throw error;
+      removed += count ?? 0;
+      continue;
+    }
+    if (!account) continue;
+    const kind = PAYROLL_KINDS.find((k) => k.key === x.kind)!;
+    upserts.push({
+      account_id: account.id,
+      source: "manual",
+      tx_date: `${month}-01`,
+      amount: Math.round(x.amount * 100) / 100,
+      direction: "expense",
+      currency: "USD",
+      description: `ФОТ вручную · ${kind.category} · ${month}`,
+      category_id: catIds.get(x.kind),
+      dedup_hash,
+      created_by: user.email,
+    });
+  }
+  if (upserts.length) {
+    const { error } = await sb().from("exp_transactions").upsert(upserts, { onConflict: "account_id,dedup_hash" });
+    if (error) throw error;
+  }
+  revalidateExpenses();
+  return { saved: upserts.length, removed };
+}
+

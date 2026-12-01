@@ -59,7 +59,7 @@ export default async function ExpensesDashboardPage({ searchParams }: { searchPa
     (a) => (!query.entity || a.legal_entity === query.entity) && (!query.account || a.id === query.account),
   );
   const txs = await listTransactionsForPeriod(from, to, query.entity || query.account ? scoped.map((a) => a.id) : null);
-  const portions = expandPortions(txs, mode);
+  const portions = expandPortions(txs, mode, categories);
   const fxt = fxTable(fx);
   const catOptions = categoryOptions(categories);
   const catLabel = categoryLabelMap(categories);

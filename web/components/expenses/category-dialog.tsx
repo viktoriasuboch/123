@@ -66,6 +66,16 @@ export function CategoryDialog({
               <input type="checkbox" name="is_payroll" value="true" defaultChecked={category?.is_payroll === true} className="size-4" />
               ФОТ — прогноз берётся из раздела «Штат»
             </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="excluded_from_expenses" value="true" defaultChecked={category?.excluded_from_expenses === true} className="size-4" />
+              Не считать в расходах — операции видны в списках, но не попадают в дашборд и прогноз
+            </label>
+            <TextField
+              name="statement_share"
+              label="Доля в расходах для операций из выписок"
+              defaultValue={category?.statement_share == null ? "" : String(category.statement_share)}
+              placeholder="всё (1); например 34/35"
+            />
             {isEdit ? (
               <label className="flex items-center gap-2 text-sm">
                 <input type="hidden" name="is_active" value="false" />

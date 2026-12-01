@@ -31,18 +31,37 @@ function monthlyPortions(tx: ExpTransaction, mode: Mode): Array<{ month: MonthKe
   return out;
 }
 
+/** Category flags inherited from the parent: excluded from expenses, share of a statement amount. */
+function categoryFlags(categories: ExpCategory[]) {
+  const byId = new Map(categories.map((c) => [c.id, c]));
+  const out = new Map<string, { excluded: boolean; share: number | null }>();
+  for (const c of categories) {
+    const p = c.parent_id ? byId.get(c.parent_id) : undefined;
+    out.set(c.id, {
+      excluded: c.excluded_from_expenses === true || p?.excluded_from_expenses === true,
+      share: c.statement_share ?? p?.statement_share ?? null,
+    });
+  }
+  return out;
+}
+
 /**
  * Explode transactions into month portions: amortisation spreads a payment
- * over months. Internal transfers are excluded; incomes are kept (category
- * null) so callers can sum them separately.
+ * over months. Internal transfers and expenses of excluded categories are
+ * dropped; a category's statement share scales imported amounts. Incomes are
+ * kept (category null) so callers can sum them separately.
  */
-export function expandPortions(txs: ExpTransaction[], mode: Mode): Portion[] {
+export function expandPortions(txs: ExpTransaction[], mode: Mode, categories: ExpCategory[] = []): Portion[] {
+  const flags = categoryFlags(categories);
   const out: Portion[] = [];
   for (const tx of txs) {
     if (tx.is_internal_transfer) continue;
     const category_id = tx.direction === "expense" ? (tx.category_id ?? null) : null;
+    const f = category_id ? flags.get(category_id) : undefined;
+    if (f?.excluded) continue;
+    const k = f?.share != null && tx.source === "import" ? f.share : 1;
     for (const m of monthlyPortions(tx, mode)) {
-      out.push({ tx, month: m.month, amount: m.amount, category_id });
+      out.push({ tx, month: m.month, amount: k === 1 ? m.amount : round2(m.amount * k), category_id });
     }
   }
   return out;

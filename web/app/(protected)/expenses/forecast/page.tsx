@@ -40,7 +40,7 @@ export default async function ForecastPage({ searchParams }: { searchParams: SP 
   const fx = fxTable(rates);
   const actualMonths = monthsBetween(addMonths(pastMonths[0], -12), lastClosed);
   const txs = await listTransactionsForPeriod(actualMonths[0], lastClosed, null);
-  const portions = expandPortions(txs, "amortized");
+  const portions = expandPortions(txs, "amortized", categories);
   const pivot = buildPivot(portions, categories, actualMonths, fx, { kind: "top" });
   const actuals = new Map<string, Map<string, number>>();
   for (const r of pivot.rows) actuals.set(r.id ?? UNCAT, r.cells);

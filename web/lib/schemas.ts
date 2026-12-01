@@ -375,6 +375,8 @@ export const ExpCategory = z.object({
   is_active: z.boolean().optional(),
   is_payroll: z.boolean().optional(),
   default_amortize_months: z.coerce.number().int().min(1).max(120).nullable().optional(),
+  excluded_from_expenses: z.boolean().optional(),
+  statement_share: z.coerce.number().gt(0).max(1).nullable().optional(),
   created_at: z.string().optional(),
   updated_at: z.string().optional(),
 });
@@ -385,6 +387,20 @@ export const ExpCategoryInsert = ExpCategory.omit({
   updated_at: true,
 });
 export const ExpCategoryUpdate = ExpCategoryInsert.partial();
+
+export const PayrollMonthInput = z.object({
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+  entries: z
+    .array(
+      z.object({
+        entity: LegalEntity,
+        kind: z.enum(["salary", "bonus", "social"]),
+        amount: z.number().nonnegative().max(1e9).nullable(),
+      }),
+    )
+    .max(12),
+});
+export type PayrollMonthInput = z.infer<typeof PayrollMonthInput>;
 
 export const ExpRule = z.object({
   id: Uuid,

@@ -309,3 +309,26 @@ export async function listDevRegistryCandidates(): Promise<DevCandidate[]> {
   }
   return [...by.values()].sort((a, b) => a.dev_name.localeCompare(b.dev_name));
 }
+
+/** Transactions of the given categories paid in [fromMonth, toMonth]. */
+export async function listTransactionsInCategories(
+  categoryIds: string[],
+  fromMonth: string,
+  toMonth: string,
+  accountId?: string,
+): Promise<ExpTransaction[]> {
+  if (categoryIds.length === 0) return [];
+  let q = sb()
+    .from("exp_transactions")
+    .select("*")
+    .in("category_id", categoryIds)
+    .gte("tx_date", `${fromMonth}-01`)
+    .lt("tx_date", `${addMonths(toMonth, 1)}-01`)
+    .order("tx_date", { ascending: false })
+    .limit(5000);
+  if (accountId) q = q.eq("account_id", accountId);
+  const { data, error } = await q;
+  if (error) throw error;
+  return z.array(ExpTransaction).parse(data ?? []);
+}
+
