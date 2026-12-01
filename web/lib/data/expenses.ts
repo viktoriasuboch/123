@@ -187,7 +187,8 @@ export async function countUncategorized(): Promise<number> {
     .from("exp_transactions")
     .select("id", { count: "exact", head: true })
     .is("category_id", null)
-    .eq("is_internal_transfer", false);
+    .eq("is_internal_transfer", false)
+    .eq("direction", "expense");
   if (error) throw error;
   return count ?? 0;
 }

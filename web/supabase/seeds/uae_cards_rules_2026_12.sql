@@ -37,3 +37,11 @@ select 'Higgsfield (AI-видео, Арсений Тигин)', 90, true, null, 
 from public.exp_categories c join public.exp_categories p on p.id = c.parent_id
 where p.name = 'Маркетинг' and c.name = 'Контент и агентства'
   and not exists (select 1 from public.exp_rules where name = 'Higgsfield (AI-видео, Арсений Тигин)');
+
+-- 2026-12-01: transfers to the owner's own account (Personal investments) were caught by the employee-name rule
+-- «VIKTORYIA SUBOCH» and landed in «ФОТ из выписок»; they are internal transfers.
+insert into public.exp_rules (name, priority, is_active, account_id, direction, description_contains, category_id, mark_internal)
+select 'Mashreq · перевод на свой счёт (Personal investments)', 45, true, a.id, 'expense', 'PERSONAL INVESTMENTS', null, true
+from public.exp_accounts a
+where a.name = 'Mashreq Neo'
+  and not exists (select 1 from public.exp_rules where name = 'Mashreq · перевод на свой счёт (Personal investments)');
