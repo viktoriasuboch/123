@@ -41,3 +41,21 @@ update public.exp_transactions t set category_id = (select id from fot), updated
 where t.source = 'import'
   and t.category_id in (select id from pay)
   and t.description not ilike '%Charges%';
+
+-- 2026-12-01, step 2 (owner: the whole «Затраты на оплату труда» is entered by hand):
+-- Фриланс and Партнеры payouts from statements also go to «ФОТ из выписок».
+with fot as (select id from public.exp_categories where parent_id is null and name = 'ФОТ из выписок'),
+src as (
+  select c.id from public.exp_categories c join public.exp_categories p on p.id = c.parent_id
+  where p.is_payroll and c.name in ('Фриланс', 'Партнеры')
+)
+update public.exp_rules set category_id = (select id from fot), updated_at = now()
+where category_id in (select id from src);
+
+with fot as (select id from public.exp_categories where parent_id is null and name = 'ФОТ из выписок'),
+src as (
+  select c.id from public.exp_categories c join public.exp_categories p on p.id = c.parent_id
+  where p.is_payroll and c.name in ('Фриланс', 'Партнеры')
+)
+update public.exp_transactions set category_id = (select id from fot), updated_at = now()
+where source = 'import' and category_id in (select id from src);
