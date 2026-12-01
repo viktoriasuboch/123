@@ -1,11 +1,12 @@
 import type { StatementParser } from "./types";
 import { genericCsv } from "./generic-csv";
 import { genericXlsx } from "./generic-xlsx";
+import { genericXls } from "./generic-xls";
 import { genericPdf } from "./generic-pdf";
 
 export type { ParsedStatement, ParsedTransaction, StatementParser } from "./types";
 
-const REGISTRY: readonly StatementParser[] = [genericCsv, genericXlsx, genericPdf];
+const REGISTRY: readonly StatementParser[] = [genericCsv, genericXlsx, genericXls, genericPdf];
 
 export type ParserOption = { id: string; label: string; accepts: readonly string[] };
 

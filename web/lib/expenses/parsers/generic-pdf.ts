@@ -5,14 +5,45 @@ import { parseAmount, parseDate, round2 } from "./values";
 const DATE_RE = /^(\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{4}-\d{2}-\d{2}|[A-Za-z]{3}\.? \d{1,2},? \d{4})\s+/;
 const MONEY_RE = /-?\(?\$?\d{1,3}(?:[ ,]\d{3})*(?:[.,]\d{2})\)?(?:\s?(?:CR|DR))?/g;
 
+const AMOUNT_LINE = /^([+-]?\d[\d ]*[.,]\d{2})(?: ([+-]?\d[\d ]*[.,]\d{2}))?$/;
+const VALUE_DATE = /^\d{4}-\d{2}-\d{2}\s+/;
+const FIELD_END = String.raw`(?=\s+(?:Adres \S+|Tytuł|Rachunek \S+|Nazwa i nr \S+|Symbol \S+|Okres \S+)\s*:|$)`;
+
 /**
- * Text-layer PDF: every line that starts with a date and ends with one or
- * two money tokens is a transaction (last token = running balance when two
- * are present). Scanned PDFs without a text layer yield nothing.
+ * Multi-line operation (PKO BP): a date line without money, text lines,
+ * then a line of just "amount [balance]". Stops at the next date line.
+ */
+function readBlock(lines: string[], start: number, head: string) {
+  const parts = [head.replace(VALUE_DATE, "")];
+  for (let j = start + 1; j < lines.length && j <= start + 30; j++) {
+    if (DATE_RE.test(lines[j])) return null;
+    const am = lines[j].match(AMOUNT_LINE);
+    if (am) {
+      const text = parts.join(" ").replace(/\s+/g, " ").trim();
+      const name = text.match(new RegExp(String.raw`Nazwa (?:odbiorcy|nadawcy)\s*:\s*(.+?)` + FIELD_END));
+      const title = text.match(/Tytuł\s*:\s*(.+)$/);
+      return {
+        end: j,
+        amount: am[1],
+        balance: am[2] ?? null,
+        counterparty: name ? name[1].trim() : null,
+        description: (title ? title[1] : text).trim() || text,
+      };
+    }
+    parts.push(lines[j]);
+  }
+  return null;
+}
+
+/**
+ * Text-layer PDF: a line that starts with a date and ends with one or two
+ * money tokens is a transaction (last token = running balance when two are
+ * present); a date line without money opens a multi-line block. Scanned
+ * PDFs without a text layer yield nothing.
  */
 export const genericPdf: StatementParser = {
   id: "generic_pdf",
-  label: "PDF — универсальный (строка = дата … сумма [баланс])",
+  label: "PDF — универсальный (дата … сумма [баланс], в т.ч. многострочные PKO BP)",
   accepts: ["pdf"],
   async parse({ bytes }) {
     const parser = new PDFParse({ data: bytes });
@@ -26,14 +57,33 @@ export const genericPdf: StatementParser = {
     const lines = text.split(/\r?\n/).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
     const txs: ParsedTransaction[] = [];
     let hasBalance = false;
-    for (const line of lines) {
+    for (let li = 0; li < lines.length; li++) {
+      const line = lines[li];
       const dm = line.match(DATE_RE);
       if (!dm) continue;
       const date = parseDate(dm[1]);
       if (!date) continue;
       const rest = line.slice(dm[0].length);
       const money = [...rest.matchAll(MONEY_RE)].map((m) => ({ raw: m[0], index: m.index ?? 0 }));
-      if (money.length === 0) continue;
+      if (money.length === 0) {
+        const block = readBlock(lines, li, rest);
+        if (!block) continue;
+        li = block.end;
+        const signed = parseAmount(block.amount);
+        if (signed === null || signed === 0) continue;
+        const balance = block.balance ? parseAmount(block.balance) : null;
+        if (balance !== null) hasBalance = true;
+        txs.push({
+          tx_date: date,
+          amount: round2(Math.abs(signed)),
+          direction: signed < 0 ? "expense" : "income",
+          description: block.description,
+          counterparty: block.counterparty,
+          operation_ref: null,
+          balance_after: balance,
+        });
+        continue;
+      }
       const last = money[money.length - 1];
       const prev = money.length >= 2 ? money[money.length - 2] : null;
       const descEnd = prev ? prev.index : last.index;
@@ -58,7 +108,9 @@ export const genericPdf: StatementParser = {
     if (!hasBalance) warnings.push("В строках нет колонки баланса — остаток придётся ввести вручную");
     const dates = txs.map((t) => t.tx_date).sort();
     const period_to = dates[dates.length - 1] ?? null;
-    const lastWithBalance = [...txs].reverse().find((t) => t.balance_after !== null && t.tx_date === period_to);
+    const ascending = txs.length > 0 && txs[0].tx_date <= txs[txs.length - 1].tx_date;
+    const ordered = ascending ? [...txs].reverse() : txs;
+    const lastWithBalance = ordered.find((t) => t.balance_after !== null && t.tx_date === period_to);
     return {
       transactions: txs,
       period_from: dates[0] ?? null,

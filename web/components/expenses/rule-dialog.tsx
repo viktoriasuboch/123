@@ -88,7 +88,7 @@ export function RuleDialog({
             </div>
             <div className="rounded border p-3 space-y-3">
               <div className="font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground">Условия (все заданные должны совпасть)</div>
-              <TextField name="description_contains" label="Описание содержит" defaultValue={base.description_contains ?? ""} />
+              <TextField name="description_contains" label="Описание или контрагент содержит" defaultValue={base.description_contains ?? ""} />
               <TextField name="counterparty_contains" label="Контрагент содержит" defaultValue={base.counterparty_contains ?? ""} />
               <div className="grid grid-cols-2 gap-3">
                 <SelectField

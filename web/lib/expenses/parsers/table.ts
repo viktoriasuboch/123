@@ -1,17 +1,18 @@
 import type { ParsedStatement, ParsedTransaction } from "./types";
 import { parseAmount, parseDate, round2 } from "./values";
 
-type Col = "date" | "amount" | "debit" | "credit" | "description" | "counterparty" | "ref" | "balance" | "type";
+type Col = "date" | "amount" | "debit" | "credit" | "description" | "counterparty" | "payer" | "ref" | "balance" | "type";
 
 const HEADERS: Array<[Col, RegExp]> = [
   ["date", /^(transaction |posting |posted |value |booking |operation )?date$|^date (posted|of transaction)$|^data( operacji| księgowania)?$|^дата( операции)?$/i],
   ["debit", /^(debit|withdrawals?|money out|paid out|outflow|obciążenia|дебет|расход)$/i],
   ["credit", /^(credit|deposits?|money in|paid in|inflow|uznania|кредит|приход|поступление)$/i],
   ["amount", /^(amount|transaction amount|sum|kwota|сумма)$/i],
-  ["description", /^(description|details|memo|narrative|transaction details|transaction description|tytuł|opis|описание|назначение)$/i],
-  ["counterparty", /^(payee|merchant|counterparty|name|beneficiary|payer\/payee|nadawca\/odbiorca|контрагент|корреспондент)$/i],
+  ["description", /^(description|details|memo|narrative|transaction details|transaction description|tytuł|tytuł operacji|opis|opis transakcji|описание|назначение)$/i],
+  ["counterparty", /^(payee|merchant|counterparty|name|beneficiary|payer\/payee|nadawca\/odbiorca|odbiorca|nazwa odbiorcy|nazwa kontrahenta|контрагент|корреспондент)$/i],
+  ["payer", /^(payer|nadawca|nazwa nadawcy)$/i],
   ["ref", /^(reference|transaction id|transaction reference|id|ref|check number|check #|номер операции|№ док-та|№ документа|номер документа|nr transakcji)$/i],
-  ["balance", /^(balance|running balance|running bal\.?|closing balance|saldo|остаток)$/i],
+  ["balance", /^(balance|running balance|running bal\.?|closing balance|saldo|saldo po transakcji|остаток)$/i],
   ["type", /^(type|transaction type|credit\/debit|typ)$/i],
 ];
 
@@ -118,8 +119,9 @@ export function mapTable(rows: string[][]): ParsedStatement {
       warnings.push(`Строка ${head.index + idx + 2}: сумма не распознана, пропущена`);
       return;
     }
-    const description = cell(r, cols.get("description")) || cell(r, cols.get("counterparty"));
-    const counterparty = cell(r, cols.get("counterparty")) || null;
+    const counterparty = cell(r, cols.get("counterparty")) || cell(r, cols.get("payer")) || null;
+    const description =
+      rawDescription.replace(/\s*\n\s*/g, " ").replace(/^Tytuł\s*:\s*/i, "") || counterparty || "";
     const ref = cell(r, cols.get("ref")) || null;
     const balance = cols.has("balance") ? parseAmount(cell(r, cols.get("balance"))) : null;
     txs.push({

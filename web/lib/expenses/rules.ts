@@ -23,7 +23,7 @@ export function ruleMatches(rule: ExpRule, tx: RuleTarget): boolean {
   if (rule.direction && rule.direction !== tx.direction) return false;
   if (rule.amount_min != null && tx.amount < rule.amount_min) return false;
   if (rule.amount_max != null && tx.amount > rule.amount_max) return false;
-  if (!has(tx.description, rule.description_contains)) return false;
+  if (!has(tx.description, rule.description_contains) && !(rule.description_contains && has(tx.counterparty, rule.description_contains))) return false;
   if (rule.counterparty_contains && !has(tx.counterparty, rule.counterparty_contains)) return false;
   return true;
 }
