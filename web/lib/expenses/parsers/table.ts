@@ -5,12 +5,12 @@ type Col = "date" | "amount" | "debit" | "credit" | "description" | "counterpart
 
 const HEADERS: Array<[Col, RegExp]> = [
   ["date", /^(transaction |posting |posted |value |booking |operation )?date$|^date (posted|of transaction)$|^data( operacji| księgowania)?$|^дата( операции)?$/i],
-  ["debit", /^(debit|withdrawals?|money out|paid out|outflow|obciążenia|расход)$/i],
-  ["credit", /^(credit|deposits?|money in|paid in|inflow|uznania|приход|поступление)$/i],
+  ["debit", /^(debit|withdrawals?|money out|paid out|outflow|obciążenia|дебет|расход)$/i],
+  ["credit", /^(credit|deposits?|money in|paid in|inflow|uznania|кредит|приход|поступление)$/i],
   ["amount", /^(amount|transaction amount|sum|kwota|сумма)$/i],
   ["description", /^(description|details|memo|narrative|transaction details|transaction description|tytuł|opis|описание|назначение)$/i],
-  ["counterparty", /^(payee|merchant|counterparty|name|beneficiary|payer\/payee|nadawca\/odbiorca|контрагент)$/i],
-  ["ref", /^(reference|transaction id|transaction reference|id|ref|check number|check #|номер операции|nr transakcji)$/i],
+  ["counterparty", /^(payee|merchant|counterparty|name|beneficiary|payer\/payee|nadawca\/odbiorca|контрагент|корреспондент)$/i],
+  ["ref", /^(reference|transaction id|transaction reference|id|ref|check number|check #|номер операции|№ док-та|№ документа|номер документа|nr transakcji)$/i],
   ["balance", /^(balance|running balance|running bal\.?|closing balance|saldo|остаток)$/i],
   ["type", /^(type|transaction type|credit\/debit|typ)$/i],
 ];
@@ -52,11 +52,27 @@ function guessDayFirst(rows: string[][], dateCol: number): boolean {
 const cell = (r: string[], i: number | undefined) =>
   i === undefined ? "" : (r[i] ?? "").trim();
 
+const CLOSING_LABEL = /^(остаток на конец|исходящий остаток|closing balance|ending balance|saldo końcowe)/i;
+
+function closingFromSummary(rows: string[][]): number | null {
+  for (const r of rows) {
+    const at = r.findIndex((c) => CLOSING_LABEL.test(c.trim()));
+    if (at < 0) continue;
+    for (const c of r.slice(at + 1)) {
+      if (CLOSING_LABEL.test(c.trim())) continue;
+      const v = parseAmount(c);
+      if (v !== null) return v;
+    }
+  }
+  return null;
+}
+
 /**
  * Turn a header + rows matrix (CSV or spreadsheet) into a statement. The
  * header row is found by recognised column names; amounts come from one
  * signed column or a debit/credit pair; the closing balance is the
- * balance cell of the latest row when the export carries a balance.
+ * balance cell of the latest row, or the "closing balance" line of the
+ * summary above the header (Alfa-Bank BY).
  */
 export function mapTable(rows: string[][]): ParsedStatement {
   const warnings: string[] = [];
@@ -135,6 +151,7 @@ export function mapTable(rows: string[][]): ParsedStatement {
       .sort((a, b) => (ascending ? b.order - a.order : a.order - b.order))[0];
     closing_balance = latest?.balance_after ?? null;
   }
+  if (closing_balance === null) closing_balance = closingFromSummary(rows.slice(0, head.index));
   return {
     transactions: txs.map((t) => {
       const { order: _order, ...rest } = t;

@@ -17,7 +17,7 @@ function cellText(v: ExcelJS.CellValue): string {
 
 export const genericXlsx: StatementParser = {
   id: "generic_xlsx",
-  label: "XLSX — универсальный (заголовки Date / Amount / Description)",
+  label: "XLSX — универсальный (Date / Amount / Description; Альфа-Банк BY: Дебет / Кредит / Назначение)",
   accepts: ["xlsx"],
   async parse({ bytes }) {
     const wb = new ExcelJS.Workbook();
