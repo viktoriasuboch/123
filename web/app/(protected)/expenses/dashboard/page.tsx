@@ -119,6 +119,11 @@ export default async function ExpensesDashboardPage({ searchParams }: { searchPa
             <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">{drill.length} транзакций</div>
           </div>
         </header>
+        <DashboardFilters
+          query={{ ...query, month: selMonth ?? undefined }}
+          accounts={accounts.map((a) => ({ id: a.id, name: a.name }))}
+          keep={{ cat, ...(exact ? { exact: "1" } : {}) }}
+        />
         {breakdown.length > 0 ? (
           <div className="flex flex-wrap gap-2">
             <Link
@@ -134,16 +139,6 @@ export default async function ExpensesDashboardPage({ searchParams }: { searchPa
                 className={`rounded border px-3 py-1.5 text-sm ${b.active ? "border-primary/60 text-primary" : "border-border hover:border-primary/60"}`}
               >
                 {b.label} <span className="ml-1 font-mono text-xs text-muted-foreground">{fmtMoney(b.total)}</span>
-              </Link>
-            ))}
-          </div>
-        ) : null}
-        {selMonth ? (
-          <div className="flex flex-wrap gap-1 font-mono text-[10px] uppercase tracking-[0.12em]">
-            <Link href={href({ cat, ...(exact ? { exact: "1" } : {}) })} className="px-2 py-1 rounded border border-border hover:border-primary/60">весь период</Link>
-            {months.map((m) => (
-              <Link key={m} href={href({ cat, m, ...(exact ? { exact: "1" } : {}) })} className={`px-2 py-1 rounded border ${m === selMonth ? "border-primary/60 text-primary" : "border-border hover:border-primary/60"}`}>
-                {shortMonthLabel(m)}
               </Link>
             ))}
           </div>
