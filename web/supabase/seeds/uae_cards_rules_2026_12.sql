@@ -1,0 +1,32 @@
+-- UAE personal cards (PLT-20, 2026-12-01): account «Mashreq Neo» and recurring rules for Mashreq Neo and
+-- Wio («Dubai Card») from the owner's sheet «Выписки_ноябрь_2026_Mashreq_Wio.xlsx» (status «Готово» only).
+-- One-off purchases and rows marked «Проверить» / «Требует решения» are not rules. Idempotent.
+
+insert into public.exp_accounts (name, bank, kind, legal_entity, currency, is_active, sort_order, notes)
+select 'Mashreq Neo', 'Mashreq', 'personal', 'interexy_uae', 'AED', true, 45,
+       'Карта Mashreq Neo (AED), выписка PDF «Account-Statement-…»'
+where not exists (select 1 from public.exp_accounts where name = 'Mashreq Neo');
+
+with acc as (select id, name from public.exp_accounts where name in ('Mashreq Neo', 'Dubai Card')),
+cat as (
+  select c.id, p.name || ' / ' || c.name as path
+  from public.exp_categories c join public.exp_categories p on p.id = c.parent_id
+),
+v(name, account, prio, direction, contains, path, internal) as (values
+  ('Mashreq · Upwork Connects', 'Mashreq Neo', 60, 'expense', 'CONN AED DUBLIN', 'Upwork / Connects', false),
+  ('Mashreq · Upwork Membership', 'Mashreq Neo', 60, 'expense', 'MEMB AED DUBLIN', 'Upwork / Поддержание профилей и фаннела', false),
+  ('Mashreq · Payoneer входящий', 'Mashreq Neo', 50, 'income', 'PAYONEER INC', null, true),
+  ('Wio · комиссия за валюту', 'Dubai Card', 40, 'expense', 'Foreign exchange transaction fee', 'Transaction Fee / Прочие банки', false),
+  ('Wio · комиссия за международный платёж', 'Dubai Card', 40, 'expense', 'International payment fee', 'Transaction Fee / Прочие банки', false),
+  ('Wio · пополнение от Interexy Sp. z o.o.', 'Dubai Card', 50, 'income', 'From INTEREXY SPOLKA', null, true),
+  ('Wio · Google Ads', 'Dubai Card', 90, 'expense', 'GOOGLE*ADS', 'Маркетинг / Реклама', false),
+  ('Wio · Render', 'Dubai Card', 90, 'expense', 'Render com', 'Тулзы / Прочие', false),
+  ('Wio · SlyNumber', 'Dubai Card', 90, 'expense', 'Slynumber', 'LegionTD / Сервисы', false),
+  ('Wio · Timeweb', 'Dubai Card', 90, 'expense', 'timeweb', 'LegionTD / Сервисы', false),
+  ('Wio · OpenRouter', 'Dubai Card', 90, 'expense', 'openrouter', 'LegionTD / Сервисы', false),
+  ('Wio · Typefully', 'Dubai Card', 90, 'expense', 'Typefully', 'Маркетинг / Прочие', false)
+)
+insert into public.exp_rules (name, priority, is_active, account_id, direction, description_contains, category_id, mark_internal)
+select v.name, v.prio, true, acc.id, v.direction, v.contains, cat.id, v.internal
+from v join acc on acc.name = v.account left join cat on cat.path = v.path
+where not exists (select 1 from public.exp_rules r where r.name = v.name);
