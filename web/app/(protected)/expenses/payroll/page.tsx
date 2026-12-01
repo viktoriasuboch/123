@@ -7,14 +7,7 @@ import { fxTable, usdRate } from "@/lib/expenses/analytics";
 import { categoryOptions } from "@/lib/expenses/categories";
 import { fmtAmount } from "@/lib/expenses/format";
 import { addMonths, currentMonthKey, isMonthKey, monthKeyOf, monthsBetween, shortMonthLabel } from "@/lib/expenses/months";
-import {
-  PAYROLL_ENTITY_SUFFIX,
-  PAYROLL_KINDS,
-  excludedCategoryIds,
-  payrollAccounts,
-  payrollCategoryIds,
-  type PayrollKind,
-} from "@/lib/expenses/payroll";
+import { PAYROLL_ENTITY_SUFFIX, excludedCategoryIds, payrollAccounts, payrollColumns } from "@/lib/expenses/payroll";
 import { LEGAL_ENTITY_LABEL, LegalEntity, type ExpTransaction, type LegalEntityValue } from "@/lib/schemas";
 import { fmtMoney } from "@/lib/calc";
 
@@ -34,13 +27,13 @@ export default async function PayrollPage({ searchParams }: { searchParams: SP }
     listFxRates(addMonths(month, -12), month),
   ]);
   const fx = fxTable(rates);
-  const catIds = payrollCategoryIds(categories);
+  const columns = payrollColumns(categories);
+  const columnIds = new Set(columns.map((c) => c.id));
   const excluded = excludedCategoryIds(categories);
   const manual = payrollAccounts(accounts);
   const manualIds = new Set([...manual.values()].map((a) => a.id));
-  const kindOf = new Map([...catIds].map(([k, id]) => [id, k]));
   const accById = new Map(accounts.map((a) => [a.id, a]));
-  const txs = (await listTransactionsInCategories([...catIds.values(), ...excluded], histMonths[histMonths.length - 1], month)).filter(
+  const txs = (await listTransactionsInCategories([...columnIds, ...excluded], histMonths[histMonths.length - 1], month)).filter(
     (t) => t.direction === "expense" && !t.is_internal_transfer,
   );
   const usd = (t: ExpTransaction) => {
@@ -49,7 +42,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: SP }
   };
   const entities = LegalEntity.options;
 
-  const initial: Record<string, Partial<Record<PayrollKind, number>>> = {};
+  const initial: Record<string, Record<string, number>> = {};
   const bank: Record<string, number | null> = Object.fromEntries(entities.map((e) => [e, 0]));
   const byAccount = new Map<string, { count: number; amount: number; usd: number | null }>();
   const monthBank: ExpTransaction[] = [];
@@ -79,8 +72,11 @@ export default async function PayrollPage({ searchParams }: { searchParams: SP }
     }
     if (manualIds.has(t.account_id) && acc?.legal_entity) {
       if (h) h.manual.set(acc.legal_entity, (h.manual.get(acc.legal_entity) ?? 0) + t.amount);
-      const k = kindOf.get(t.category_id ?? "");
-      if (m === month && k) (initial[acc.legal_entity] ??= {})[k] = ((initial[acc.legal_entity]?.[k] ?? 0) as number) + t.amount;
+      const k = t.category_id ?? "";
+      if (m === month && columnIds.has(k)) {
+        const row = (initial[acc.legal_entity] ??= {});
+        row[k] = (row[k] ?? 0) + t.amount;
+      }
       continue;
     }
     if (h) {
@@ -105,9 +101,10 @@ export default async function PayrollPage({ searchParams }: { searchParams: SP }
         <div className="space-y-2">
           <h1 className="font-display text-4xl text-primary tracking-wider">ФОТ</h1>
           <p className="text-sm text-muted-foreground max-w-3xl">
-            Гросс, бонусы и соц. пакет по юрлицам в USD — эти суммы идут в расходы (категория «Затраты на оплату
-            труда»). Зарплатные выплаты из банковских выписок лежат в «ФОТ из выписок»: видны для сверки, в расходы не
-            попадают. ФСЗН из выписок считается как ФСЗН − ФСЗН/35.
+            Здесь вручную вносится вся статья «Затраты на оплату труда» — по месяцу и юрлицу, в USD: каждая
+            подкатегория отдельной колонкой. Внесённые суммы идут в расходы. Зарплатные выплаты из банковских выписок
+            лежат в «ФОТ из выписок»: видны для сверки, в расходы не попадают. ФСЗН из выписок считается как
+            ФСЗН − ФСЗН/35.
           </p>
         </div>
         <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.15em]">
@@ -119,10 +116,10 @@ export default async function PayrollPage({ searchParams }: { searchParams: SP }
 
       <section className="space-y-3">
         <h2 className="font-display text-xl tracking-wide">Ввод за {shortMonthLabel(month)}</h2>
-        {catIds.size !== PAYROLL_KINDS.length ? (
-          <p className="text-sm text-destructive">Не найдены подкатегории Зарплата / Бонусы / Соц. пакет у категории с отметкой ФОТ.</p>
+        {columns.length === 0 ? (
+          <p className="text-sm text-destructive">Нет категории с отметкой ФОТ или у неё нет подкатегорий.</p>
         ) : (
-          <PayrollMonthForm key={month} month={month} entities={rows} initial={initial} bank={bank} />
+          <PayrollMonthForm key={month} month={month} columns={columns} entities={rows} initial={initial} bank={bank} />
         )}
       </section>
 
@@ -167,7 +164,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: SP }
                 {entities.map((e) => (
                   <TableHead key={e} className="text-right">{PAYROLL_ENTITY_SUFFIX[e]}</TableHead>
                 ))}
-                <TableHead className="text-right" title="Зарплата / Бонусы / Соц. пакет на других счетах: история 2026, корпоративная карта и т.п.">
+                <TableHead className="text-right" title="Затраты на оплату труда на обычных счетах: история 2026, выплаты из выписок, которые ещё считаются расходом (например, Фриланс), корпоративная карта">
                   Прочие счета
                 </TableHead>
                 <TableHead className="text-right">Итого в расходах</TableHead>

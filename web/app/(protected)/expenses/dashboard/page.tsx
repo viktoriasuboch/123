@@ -13,6 +13,7 @@ import {
   type Pivot,
 } from "@/lib/expenses/analytics";
 import { categoryLabelMap, categoryOptions } from "@/lib/expenses/categories";
+import { payrollTopCategory } from "@/lib/expenses/payroll";
 import { addMonths, currentMonthKey, isMonthKey, monthsBetween, shortMonthLabel } from "@/lib/expenses/months";
 import { LEGAL_ENTITY_LABEL, type LegalEntityValue } from "@/lib/schemas";
 import { fmtMoney } from "@/lib/calc";
@@ -100,6 +101,8 @@ export default async function ExpensesDashboardPage({ searchParams }: { searchPa
           })
       : [];
     const parentHref = parentId ? href({ cat: parentId, ...(selMonth ? { m: selMonth } : {}) }) : null;
+    const payrollTop = payrollTopCategory(categories);
+    const isPayroll = !!payrollTop && (id === payrollTop.id || parentId === payrollTop.id);
     const title =
       cat === "all" ? "Все расходы" : cat === "none" ? "Без категории" : `${catLabel.get(cat) ?? "Категория"}${exact ? " (без подкатегории)" : ""}`;
     return (
@@ -117,6 +120,14 @@ export default async function ExpensesDashboardPage({ searchParams }: { searchPa
           <div className="text-right">
             <div className="font-display text-3xl">{fmtMoney(total)}</div>
             <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">{drill.length} транзакций</div>
+            {isPayroll ? (
+              <Link
+                href={`/expenses/payroll?m=${selMonth ?? to}`}
+                className="mt-2 inline-flex rounded border border-primary/60 px-3 py-1.5 text-sm text-primary hover:bg-primary/10"
+              >
+                Внести ФОТ вручную →
+              </Link>
+            ) : null}
           </div>
         </header>
         <DashboardFilters

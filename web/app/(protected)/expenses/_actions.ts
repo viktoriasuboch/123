@@ -46,7 +46,7 @@ import { findTransferPairs } from "@/lib/expenses/transfers";
 import { syncFxMissing, syncFxMonth, type FxSyncResult } from "@/lib/expenses/fx-sync";
 import { addMonths, currentMonthKey, isMonthKey } from "@/lib/expenses/months";
 import { monthStart } from "@/lib/expenses/format";
-import { PAYROLL_KINDS, payrollAccountName, payrollAccounts, payrollCategoryIds, payrollDedupHash } from "@/lib/expenses/payroll";
+import { payrollAccountName, payrollAccounts, payrollColumns, payrollDedupHash } from "@/lib/expenses/payroll";
 import { fmtDate } from "@/lib/calc";
 
 const sb = () => createServerSupabase();
@@ -934,8 +934,8 @@ export async function savePayrollMonth(raw: unknown): Promise<{ saved: number; r
   if (!parsed.success) throw new Error("Проверь суммы: только числа, без отрицательных");
   const { month, entries } = parsed.data;
   const [categories, accounts] = await Promise.all([listExpCategories(), listExpAccounts()]);
-  const catIds = payrollCategoryIds(categories);
-  if (catIds.size !== PAYROLL_KINDS.length) throw new Error("Не найдены подкатегории Зарплата / Бонусы / Соц. пакет у категории ФОТ");
+  const columns = new Map(payrollColumns(categories).map((c) => [c.id, c]));
+  if (entries.some((x) => !columns.has(x.category_id))) throw new Error("Категория не из «Затраты на оплату труда» — обнови страницу");
   const byEntity = payrollAccounts(accounts);
 
   for (const e of new Set(entries.filter((x) => x.amount).map((x) => x.entity))) {
@@ -953,7 +953,7 @@ export async function savePayrollMonth(raw: unknown): Promise<{ saved: number; r
   let removed = 0;
   for (const x of entries) {
     const account = byEntity.get(x.entity);
-    const dedup_hash = payrollDedupHash(month, x.kind);
+    const dedup_hash = payrollDedupHash(month, x.category_id);
     if (!x.amount) {
       if (!account) continue;
       const { count, error } = await sb()
@@ -966,7 +966,7 @@ export async function savePayrollMonth(raw: unknown): Promise<{ saved: number; r
       continue;
     }
     if (!account) continue;
-    const kind = PAYROLL_KINDS.find((k) => k.key === x.kind)!;
+    const name = categories.find((c) => c.id === x.category_id)?.name ?? "";
     upserts.push({
       account_id: account.id,
       source: "manual",
@@ -974,8 +974,8 @@ export async function savePayrollMonth(raw: unknown): Promise<{ saved: number; r
       amount: Math.round(x.amount * 100) / 100,
       direction: "expense",
       currency: "USD",
-      description: `ФОТ вручную · ${kind.category} · ${month}`,
-      category_id: catIds.get(x.kind),
+      description: `ФОТ вручную · ${name} · ${month}`,
+      category_id: x.category_id,
       dedup_hash,
       created_by: user.email,
     });

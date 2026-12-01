@@ -1,11 +1,6 @@
 import type { ExpAccount, ExpCategory, LegalEntityValue } from "@/lib/schemas";
 
-export const PAYROLL_KINDS = [
-  { key: "salary", label: "Зарплата (гросс)", category: "Зарплата" },
-  { key: "bonus", label: "Бонусы", category: "Бонусы" },
-  { key: "social", label: "Соц. пакет", category: "Соц. пакет" },
-] as const;
-export type PayrollKind = (typeof PAYROLL_KINDS)[number]["key"];
+export type PayrollColumn = { id: string; label: string };
 
 export const PAYROLL_ENTITY_SUFFIX: Record<LegalEntityValue, string> = {
   interexy_us: "USA",
@@ -15,18 +10,20 @@ export const PAYROLL_ENTITY_SUFFIX: Record<LegalEntityValue, string> = {
 };
 
 export const payrollAccountName = (entity: LegalEntityValue) => `ФОТ вручную · ${PAYROLL_ENTITY_SUFFIX[entity]}`;
-export const payrollDedupHash = (month: string, kind: PayrollKind) => `payroll:${month}:${kind}`;
+export const payrollDedupHash = (month: string, categoryId: string) => `payroll:${month}:${categoryId}`;
 
-/** Manual payroll subcategories (Зарплата / Бонусы / Соц. пакет) under the `is_payroll` category. */
-export function payrollCategoryIds(categories: ExpCategory[]): Map<PayrollKind, string> {
-  const top = categories.find((c) => !c.parent_id && c.is_payroll);
-  const out = new Map<PayrollKind, string>();
-  if (!top) return out;
-  for (const k of PAYROLL_KINDS) {
-    const c = categories.find((x) => x.parent_id === top.id && x.name === k.category);
-    if (c) out.set(k.key, c.id);
-  }
-  return out;
+export function payrollTopCategory(categories: ExpCategory[]): ExpCategory | undefined {
+  return categories.find((c) => !c.parent_id && c.is_payroll);
+}
+
+/** Every active subcategory of the `is_payroll` category — one manual column each. */
+export function payrollColumns(categories: ExpCategory[]): PayrollColumn[] {
+  const top = payrollTopCategory(categories);
+  if (!top) return [];
+  return categories
+    .filter((c) => c.parent_id === top.id && c.is_active !== false)
+    .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+    .map((c) => ({ id: c.id, label: c.name === "Зарплата" ? "Зарплата (гросс)" : c.name }));
 }
 
 /** Categories (with children) whose transactions never count as expenses. */

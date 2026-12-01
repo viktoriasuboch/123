@@ -394,11 +394,11 @@ export const PayrollMonthInput = z.object({
     .array(
       z.object({
         entity: LegalEntity,
-        kind: z.enum(["salary", "bonus", "social"]),
+        category_id: Uuid,
         amount: z.number().nonnegative().max(1e9).nullable(),
       }),
     )
-    .max(12),
+    .max(120),
 });
 export type PayrollMonthInput = z.infer<typeof PayrollMonthInput>;
 
