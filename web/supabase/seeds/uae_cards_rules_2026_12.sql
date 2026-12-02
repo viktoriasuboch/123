@@ -45,3 +45,11 @@ select 'Mashreq · перевод на свой счёт (Personal investments)'
 from public.exp_accounts a
 where a.name = 'Mashreq Neo'
   and not exists (select 1 from public.exp_rules where name = 'Mashreq · перевод на свой счёт (Personal investments)');
+
+-- 2026-12-02: transfers between the UAE company's own accounts («Acct to Acct transfer … INTEREXY IT INFRA»,
+-- «OWN ACCOUNT TRANSFER») are internal, not income or expense.
+insert into public.exp_rules (name, priority, is_active, account_id, direction, description_contains, category_id, mark_internal)
+select 'UAE Bank · перевод между своими счетами (INTEREXY IT INFRA)', 50, true, a.id, null, 'INTEREXY IT INFRA', null, true
+from public.exp_accounts a
+where a.name = 'UAE Bank'
+  and not exists (select 1 from public.exp_rules where name = 'UAE Bank · перевод между своими счетами (INTEREXY IT INFRA)');
