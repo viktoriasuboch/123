@@ -59,3 +59,8 @@ src as (
 )
 update public.exp_transactions set category_id = (select id from fot), updated_at = now()
 where source = 'import' and category_id in (select id from src);
+
+-- 2026-12-02 (owner): from LegionTD only «Сервисы» counts; team payouts (Команда) are payroll entered by hand.
+update public.exp_categories c set excluded_from_expenses = true, updated_at = now()
+from public.exp_categories p
+where c.parent_id = p.id and p.name = 'LegionTD' and p.parent_id is null and c.name <> 'Сервисы';
