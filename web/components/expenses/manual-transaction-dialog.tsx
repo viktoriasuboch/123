@@ -12,22 +12,36 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { reportActionError } from "@/lib/client-errors";
 import { createManualTransaction } from "@/app/(protected)/expenses/_actions";
-import { FieldLabel, SelectField, TextField } from "./field";
+import type { CategoryOption } from "@/lib/expenses/categories";
+import { FieldLabel, SELECT_CLASS, SelectField, TextField } from "./field";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
+export type ManualAccountOption = { id: string; name: string; currency: string };
+
+/**
+ * Manual transaction: cash, crypto, or anything a statement does not show.
+ * One account = fixed (account page); a list = the user picks (top bar,
+ * category page). The category can be preset.
+ */
 export function ManualTransactionDialog({
-  accountId,
-  currency,
+  accounts,
+  categories,
+  defaultCategoryId,
+  label = "+ Транзакция вручную",
 }: {
-  accountId: string;
-  currency: string;
+  accounts: ManualAccountOption[];
+  categories: CategoryOption[];
+  defaultCategoryId?: string | null;
+  label?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
+  const currency = accounts.find((a) => a.id === accountId)?.currency ?? "";
   return (
     <>
       <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-        + Транзакция вручную
+        {label}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
@@ -47,7 +61,18 @@ export function ManualTransactionDialog({
             }}
             className="space-y-4"
           >
-            <input type="hidden" name="account_id" value={accountId} />
+            {accounts.length === 1 ? (
+              <input type="hidden" name="account_id" value={accountId} />
+            ) : (
+              <div className="space-y-1.5">
+                <FieldLabel htmlFor="account_id">Счёт / источник</FieldLabel>
+                <select id="account_id" name="account_id" value={accountId} onChange={(e) => setAccountId(e.target.value)} className={SELECT_CLASS}>
+                  {accounts.map((a) => (
+                    <option key={a.id} value={a.id}>{a.name} · {a.currency}</option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-3">
               <TextField name="tx_date" label="Дата" type="date" required defaultValue={today()} />
               <TextField name="amount" label={`Сумма, ${currency}`} required inputMode="decimal" placeholder="0.00" />
@@ -60,6 +85,13 @@ export function ManualTransactionDialog({
                 { value: "expense", label: "Расход" },
                 { value: "income", label: "Поступление" },
               ]}
+            />
+            <SelectField
+              name="category_id"
+              label="Категория"
+              defaultValue={defaultCategoryId ?? ""}
+              allowEmpty="— без категории (в «К разбору») —"
+              options={categories.map((c) => ({ value: c.id, label: c.label }))}
             />
             <TextField name="description" label="Описание" required />
             <TextField name="counterparty" label="Контрагент" />

@@ -7,7 +7,7 @@ import { fxTable, usdRate } from "@/lib/expenses/analytics";
 import { categoryOptions } from "@/lib/expenses/categories";
 import { fmtAmount } from "@/lib/expenses/format";
 import { addMonths, currentMonthKey, isMonthKey, monthKeyOf, monthsBetween, shortMonthLabel } from "@/lib/expenses/months";
-import { PAYROLL_ENTITY_SUFFIX, excludedCategoryIds, payrollAccounts, payrollColumns } from "@/lib/expenses/payroll";
+import { PAYROLL_ENTITY_SUFFIX, excludedCategoryIds, payrollAccounts, payrollColumns, type PayrollEntity } from "@/lib/expenses/payroll";
 import { LEGAL_ENTITY_LABEL, LegalEntity, type ExpTransaction, type LegalEntityValue } from "@/lib/schemas";
 import { fmtMoney } from "@/lib/calc";
 
@@ -70,11 +70,12 @@ export default async function PayrollPage({ searchParams }: { searchParams: SP }
       byAccount.set(t.account_id, b);
       continue;
     }
-    if (manualIds.has(t.account_id) && acc?.legal_entity) {
-      if (h) h.manual.set(acc.legal_entity, (h.manual.get(acc.legal_entity) ?? 0) + t.amount);
+    if (manualIds.has(t.account_id) && acc) {
+      const pe: PayrollEntity = acc.legal_entity ?? "all";
+      if (h) h.manual.set(pe, (h.manual.get(pe) ?? 0) + t.amount);
       const k = t.category_id ?? "";
       if (m === month && columnIds.has(k)) {
-        const row = (initial[acc.legal_entity] ??= {});
+        const row = (initial[pe] ??= {});
         row[k] = (row[k] ?? 0) + t.amount;
       }
       continue;
@@ -85,11 +86,14 @@ export default async function PayrollPage({ searchParams }: { searchParams: SP }
     }
   }
 
-  const rows = entities.map((e: LegalEntityValue) => ({
+  const sharedLabels = columns.filter((c) => c.shared).map((c) => c.label);
+  const rows: Array<{ entity: PayrollEntity; label: string; hint: string }> = entities.map((e: LegalEntityValue) => ({
     entity: e,
     label: PAYROLL_ENTITY_SUFFIX[e],
     hint: LEGAL_ENTITY_LABEL[e],
   }));
+  if (sharedLabels.length) rows.push({ entity: "all", label: "Все юрлица", hint: `одной суммой: ${sharedLabels.join(", ")}` });
+  const histCols: PayrollEntity[] = [...entities, ...(sharedLabels.length ? (["all"] as const) : [])];
   const accountsBank = [...byAccount.entries()]
     .map(([id, b]) => ({ id, account: accById.get(id), ...b }))
     .sort((a, b) => (a.account?.sort_order ?? 0) - (b.account?.sort_order ?? 0));
@@ -161,8 +165,8 @@ export default async function PayrollPage({ searchParams }: { searchParams: SP }
             <TableHeader>
               <TableRow>
                 <TableHead>Месяц</TableHead>
-                {entities.map((e) => (
-                  <TableHead key={e} className="text-right">{PAYROLL_ENTITY_SUFFIX[e]}</TableHead>
+                {histCols.map((e) => (
+                  <TableHead key={e} className="text-right">{e === "all" ? "Все юрлица" : PAYROLL_ENTITY_SUFFIX[e]}</TableHead>
                 ))}
                 <TableHead className="text-right" title="Затраты на оплату труда на обычных счетах: история 2026, выплаты из выписок, которые ещё считаются расходом (например, Фриланс), корпоративная карта">
                   Прочие счета
@@ -180,7 +184,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: SP }
                     <TableCell>
                       <Link href={`/expenses/payroll?m=${m}`} className="hover:text-primary">{shortMonthLabel(m)}</Link>
                     </TableCell>
-                    {entities.map((e) => (
+                    {histCols.map((e) => (
                       <TableCell key={e} className="text-right tabular-nums">{h.manual.get(e) ? fmtMoney(h.manual.get(e) as number) : "—"}</TableCell>
                     ))}
                     <TableCell className="text-right tabular-nums text-muted-foreground">{h.other ? fmtMoney(h.other) : "—"}</TableCell>

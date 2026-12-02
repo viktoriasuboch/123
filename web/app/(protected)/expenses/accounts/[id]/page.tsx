@@ -197,7 +197,10 @@ export default async function AccountPage({ params }: { params: Params }) {
           <h2 className="font-display text-xl tracking-wide">
             Транзакции <span className="text-muted-foreground text-base">· {txCount}</span>
           </h2>
-          <ManualTransactionDialog accountId={account.id} currency={account.currency} />
+          <ManualTransactionDialog
+            accounts={[{ id: account.id, name: account.name, currency: account.currency }]}
+            categories={categoryOptions(categories)}
+          />
         </div>
         {transactions.length === 0 ? (
           <p className="text-sm text-muted-foreground">Транзакций пока нет.</p>

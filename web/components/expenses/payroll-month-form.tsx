@@ -7,8 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { reportActionError } from "@/lib/client-errors";
 import { savePayrollMonth } from "@/app/(protected)/expenses/_actions";
-import type { PayrollColumn } from "@/lib/expenses/payroll";
-import type { LegalEntityValue } from "@/lib/schemas";
+import type { PayrollColumn, PayrollEntity } from "@/lib/expenses/payroll";
 import { fmtMoney } from "@/lib/calc";
 
 type Values = Record<string, Record<string, string>>;
@@ -28,7 +27,7 @@ export function PayrollMonthForm({
 }: {
   month: string;
   columns: PayrollColumn[];
-  entities: Array<{ entity: LegalEntityValue; label: string; hint: string }>;
+  entities: Array<{ entity: PayrollEntity; label: string; hint: string }>;
   initial: Record<string, Record<string, number>>;
   bank: Record<string, number | null>;
 }) {
@@ -39,6 +38,7 @@ export function PayrollMonthForm({
     ]),
   );
   const [values, setValues] = useState<Values>(start);
+  const editable = (entity: PayrollEntity, k: PayrollColumn) => k.shared === (entity === "all");
   const [pending, run] = useTransition();
   const dirty = JSON.stringify(values) !== JSON.stringify(start);
   const invalid = Object.values(values).some((r) => Object.values(r).some((s) => s.trim() !== "" && (num(s) === null || (num(s) as number) < 0)));
@@ -52,7 +52,7 @@ export function PayrollMonthForm({
     run(async () => {
       try {
         const entries = entities.flatMap(({ entity }) =>
-          columns.map((k) => ({ entity, category_id: k.id, amount: num(values[entity][k.id]) })),
+          columns.filter((k) => editable(entity, k)).map((k) => ({ entity, category_id: k.id, amount: num(values[entity][k.id]) })),
         );
         const r = await savePayrollMonth({ month, entries });
         toast.success(`Сохранено: ${r.saved}${r.removed ? `, очищено: ${r.removed}` : ""}`);
@@ -86,18 +86,22 @@ export function PayrollMonthForm({
                 </TableCell>
                 {columns.map((k) => (
                   <TableCell key={k.id} className="text-right">
-                    <Input
-                      inputMode="decimal"
-                      value={values[entity][k.id]}
-                      placeholder="—"
-                      onChange={(ev) => setValues((v) => ({ ...v, [entity]: { ...v[entity], [k.id]: ev.target.value } }))}
-                      className="ml-auto h-8 w-28 text-right tabular-nums"
-                    />
+                    {editable(entity, k) ? (
+                      <Input
+                        inputMode="decimal"
+                        value={values[entity][k.id]}
+                        placeholder="—"
+                        onChange={(ev) => setValues((v) => ({ ...v, [entity]: { ...v[entity], [k.id]: ev.target.value } }))}
+                        className="ml-auto h-8 w-28 text-right tabular-nums"
+                      />
+                    ) : (
+                      <span className="text-muted-foreground/40">·</span>
+                    )}
                   </TableCell>
                 ))}
                 <TableCell className="text-right tabular-nums">{fmtMoney(rowTotal(entity))}</TableCell>
                 <TableCell className="text-right tabular-nums text-muted-foreground">
-                  {bank[entity] == null ? "нет курса" : bank[entity] ? fmtMoney(bank[entity] as number) : "—"}
+                  {entity === "all" ? "" : bank[entity] == null ? "нет курса" : bank[entity] ? fmtMoney(bank[entity] as number) : "—"}
                 </TableCell>
               </TableRow>
             ))}

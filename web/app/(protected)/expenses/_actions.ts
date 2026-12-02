@@ -324,10 +324,17 @@ export async function createManualTransaction(formData: FormData) {
   const accountId = Uuid.parse(formData.get("account_id"));
   const account = await getExpAccount(accountId);
   if (!account) throw new Error("Счёт не найден");
+  const internal = formData.get("is_internal_transfer") === "true";
+  const categoryId = internal ? null : optStr(formData.get("category_id"));
+  if (categoryId) {
+    const categories = await listExpCategories();
+    if (!categories.some((c) => c.id === categoryId)) throw new Error("Категория не найдена — обнови страницу");
+  }
   const parsed = ExpTransactionInsert.safeParse({
     account_id: accountId,
     import_id: null,
     source: "manual",
+    category_id: categoryId,
     tx_date: formData.get("tx_date"),
     amount: formData.get("amount"),
     direction: formData.get("direction") || "expense",
@@ -336,7 +343,7 @@ export async function createManualTransaction(formData: FormData) {
     counterparty: optStr(formData.get("counterparty")),
     operation_ref: null,
     comment: optStr(formData.get("comment")),
-    is_internal_transfer: formData.get("is_internal_transfer") === "true",
+    is_internal_transfer: internal,
     dedup_hash: `manual:${randomUUID()}`,
     created_by: user.email,
   });
@@ -936,13 +943,16 @@ export async function savePayrollMonth(raw: unknown): Promise<{ saved: number; r
   const [categories, accounts] = await Promise.all([listExpCategories(), listExpAccounts()]);
   const columns = new Map(payrollColumns(categories).map((c) => [c.id, c]));
   if (entries.some((x) => !columns.has(x.category_id))) throw new Error("Категория не из «Затраты на оплату труда» — обнови страницу");
+  if (entries.some((x) => x.amount && columns.get(x.category_id)!.shared !== (x.entity === "all"))) {
+    throw new Error("Фриланс вносится одной суммой в строке «Все юрлица», остальное — по юрлицам");
+  }
   const byEntity = payrollAccounts(accounts);
 
   for (const e of new Set(entries.filter((x) => x.amount).map((x) => x.entity))) {
     if (byEntity.has(e)) continue;
     const { data, error } = await sb()
       .from("exp_accounts")
-      .insert({ name: payrollAccountName(e), kind: "bank", legal_entity: e, currency: "USD", is_active: false, notes: "Технический счёт: ФОТ, внесённый вручную на вкладке «ФОТ» (USD)." })
+      .insert({ name: payrollAccountName(e), kind: "bank", legal_entity: e === "all" ? null : e, currency: "USD", is_active: false, notes: "Технический счёт: ФОТ, внесённый вручную на вкладке «ФОТ» (USD)." })
       .select("*")
       .single();
     if (error) throw error;

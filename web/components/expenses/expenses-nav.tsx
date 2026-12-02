@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Settings } from "lucide-react";
+import type { CategoryOption } from "@/lib/expenses/categories";
+import { ManualTransactionDialog, type ManualAccountOption } from "./manual-transaction-dialog";
 import { UploadStatementDialog } from "./upload-statement-dialog";
 
 const TABS: Array<{ href: string; label: string }> = [
@@ -29,9 +31,13 @@ const tabClass = (active: boolean) =>
 export function ExpensesNav({
   uncategorized,
   accounts,
+  manualAccounts,
+  categories,
 }: {
   uncategorized: number;
   accounts: Array<{ id: string; name: string; parser_accepts: string }>;
+  manualAccounts: ManualAccountOption[];
+  categories: CategoryOption[];
 }) {
   const pathname = usePathname();
   const inSettings = SETTINGS_PATHS.some((p) => pathname.startsWith(p));
@@ -48,6 +54,7 @@ export function ExpensesNav({
         ))}
       </nav>
       <div className="flex items-center gap-2">
+        <ManualTransactionDialog accounts={manualAccounts} categories={categories} label="+ Операция" />
         <UploadStatementDialog accounts={accounts} />
         <Link
           href="/expenses/accounts"

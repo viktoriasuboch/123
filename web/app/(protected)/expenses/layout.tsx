@@ -1,6 +1,7 @@
 import { requireAdmin } from "@/lib/auth";
 import { ExpensesNav } from "@/components/expenses/expenses-nav";
-import { countUncategorized, listExpAccounts } from "@/lib/data/expenses";
+import { countUncategorized, listExpAccounts, listExpCategories } from "@/lib/data/expenses";
+import { categoryOptions } from "@/lib/expenses/categories";
 import { getParser, listParsers } from "@/lib/expenses/parsers";
 
 /**
@@ -14,7 +15,14 @@ export default async function ExpensesLayout({
   children: React.ReactNode;
 }) {
   await requireAdmin();
-  const [accounts, uncategorized] = await Promise.all([listExpAccounts(), countUncategorized()]);
+  const [accounts, uncategorized, categories] = await Promise.all([
+    listExpAccounts(),
+    countUncategorized(),
+    listExpCategories(),
+  ]);
+  const manualAccounts = accounts
+    .filter((a) => a.is_active !== false)
+    .map((a) => ({ id: a.id, name: a.name, currency: a.currency }));
   const anyFormat = listParsers().flatMap((p) => p.accepts).map((e) => `.${e}`).join(",");
   const uploadable = accounts
     .filter((a) => a.is_active !== false && a.kind !== "cash" && a.kind !== "crypto")
@@ -28,7 +36,12 @@ export default async function ExpensesLayout({
     });
   return (
     <div className="space-y-6">
-      <ExpensesNav uncategorized={uncategorized} accounts={uploadable} />
+      <ExpensesNav
+        uncategorized={uncategorized}
+        accounts={uploadable}
+        manualAccounts={manualAccounts}
+        categories={categoryOptions(categories)}
+      />
       {children}
     </div>
   );

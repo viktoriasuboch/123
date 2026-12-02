@@ -2,6 +2,7 @@ import Link from "next/link";
 import { DashboardFilters, type DashQuery } from "@/components/expenses/dashboard-filters";
 import { ExpensePivot, type PivotRowData } from "@/components/expenses/expense-pivot";
 import { TxList } from "@/components/expenses/tx-list";
+import { ManualTransactionDialog } from "@/components/expenses/manual-transaction-dialog";
 import { listExpAccounts, listExpCategories, listFxRates, listTransactionsForPeriod } from "@/lib/data/expenses";
 import {
   buildIncomePivot,
@@ -120,14 +121,24 @@ export default async function ExpensesDashboardPage({ searchParams }: { searchPa
           <div className="text-right">
             <div className="font-display text-3xl">{fmtMoney(total)}</div>
             <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">{drill.length} транзакций</div>
-            {isPayroll ? (
-              <Link
-                href={`/expenses/payroll?m=${selMonth ?? to}`}
-                className="mt-2 inline-flex rounded border border-primary/60 px-3 py-1.5 text-sm text-primary hover:bg-primary/10"
-              >
-                Внести ФОТ вручную →
-              </Link>
-            ) : null}
+            <div className="mt-2 flex flex-wrap justify-end gap-2">
+              {UUID.test(cat) ? (
+                <ManualTransactionDialog
+                  accounts={accounts.filter((a) => a.is_active !== false).map((a) => ({ id: a.id, name: a.name, currency: a.currency }))}
+                  categories={catOptions}
+                  defaultCategoryId={cat}
+                  label="+ Расход вручную"
+                />
+              ) : null}
+              {isPayroll ? (
+                <Link
+                  href={`/expenses/payroll?m=${selMonth ?? to}`}
+                  className="inline-flex rounded border border-primary/60 px-3 py-1.5 text-sm text-primary hover:bg-primary/10"
+                >
+                  Внести ФОТ вручную →
+                </Link>
+              ) : null}
+            </div>
           </div>
         </header>
         <DashboardFilters

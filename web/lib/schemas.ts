@@ -393,7 +393,7 @@ export const PayrollMonthInput = z.object({
   entries: z
     .array(
       z.object({
-        entity: LegalEntity,
+        entity: z.union([LegalEntity, z.literal("all")]),
         category_id: Uuid,
         amount: z.number().nonnegative().max(1e9).nullable(),
       }),
