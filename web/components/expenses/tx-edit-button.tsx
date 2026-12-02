@@ -33,6 +33,9 @@ export function TxEditButton({
   const [comment, setComment] = useState(tx.comment ?? "");
   const [internal, setInternal] = useState(tx.is_internal_transfer === true);
   const [makeRule, setMakeRule] = useState(false);
+  const [txDate, setTxDate] = useState(tx.tx_date);
+  const [amount, setAmount] = useState(String(tx.amount));
+  const manual = tx.source === "manual";
   const [ruleText, setRuleText] = useState(ruleSeed(tx));
   const [pending, start] = useTransition();
   const suggested = categories.find((c) => c.id === categoryId)?.default_amortize_months ?? null;
@@ -43,6 +46,8 @@ export function TxEditButton({
     setInternal(tx.is_internal_transfer === true);
     setMakeRule(false);
     setRuleText(ruleSeed(tx));
+    setTxDate(tx.tx_date);
+    setAmount(String(tx.amount));
   };
 
   const save = () =>
@@ -53,6 +58,7 @@ export function TxEditButton({
           comment,
           is_internal_transfer: internal,
           rule_contains: makeRule ? ruleText.trim() || null : null,
+          ...(manual ? { tx_date: txDate, amount: Number(amount.replace(",", ".")) || undefined } : {}),
         });
         if (makeRule) toast.success(res.applied > 0 ? `Правило создано, применено ещё к ${res.applied}` : "Правило создано");
         setOpen(false);
@@ -80,10 +86,21 @@ export function TxEditButton({
             <DialogTitle className="font-display text-2xl tracking-wide">Транзакция</DialogTitle>
           </DialogHeader>
           <div className="rounded border bg-muted/30 p-3 text-sm space-y-1">
-            <div className="flex justify-between gap-3">
-              <span className="text-muted-foreground">{fmtDate(tx.tx_date)}</span>
-              <span className="font-mono">{fmtSigned(tx.amount, tx.direction, tx.currency)}</span>
-            </div>
+            {manual ? (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Input type="date" value={txDate} disabled={pending} onChange={(e) => setTxDate(e.target.value)} className="h-8 w-40" />
+                <span className="flex items-center gap-1 font-mono">
+                  {tx.direction === "expense" ? "−" : "+"}
+                  <Input inputMode="decimal" value={amount} disabled={pending} onChange={(e) => setAmount(e.target.value)} className="h-8 w-28 text-right" />
+                  {tx.currency}
+                </span>
+              </div>
+            ) : (
+              <div className="flex justify-between gap-3">
+                <span className="text-muted-foreground">{fmtDate(tx.tx_date)}</span>
+                <span className="font-mono">{fmtSigned(tx.amount, tx.direction, tx.currency)}</span>
+              </div>
+            )}
             <div className="break-words">{tx.description}</div>
             {tx.counterparty ? <div className="text-xs text-muted-foreground">{tx.counterparty}</div> : null}
           </div>

@@ -614,12 +614,16 @@ export async function updateTransaction(id: string, raw: unknown): Promise<{ app
   const input = TxEditInput.parse(raw);
   const { data: before, error: readErr } = await sb()
     .from("exp_transactions")
-    .select("is_internal_transfer, transfer_pair_id")
+    .select("is_internal_transfer, transfer_pair_id, source")
     .eq("id", id)
     .maybeSingle();
   if (readErr) throw readErr;
   if (!before) throw new Error("Транзакция не найдена");
-  const was = before as { is_internal_transfer: boolean; transfer_pair_id: string | null };
+  const was = before as { is_internal_transfer: boolean; transfer_pair_id: string | null; source: string };
+  const manualEdit =
+    was.source === "manual"
+      ? { ...(input.tx_date ? { tx_date: input.tx_date } : {}), ...(input.amount ? { amount: Math.round(input.amount * 100) / 100 } : {}) }
+      : {};
   const patch = input.is_internal_transfer
     ? { is_internal_transfer: true, category_id: null, rule_id: null, comment: input.comment.trim() || null }
     : {
@@ -629,7 +633,7 @@ export async function updateTransaction(id: string, raw: unknown): Promise<{ app
         rule_id: null,
         comment: input.comment.trim() || null,
       };
-  const { error } = await sb().from("exp_transactions").update(patch).eq("id", id);
+  const { error } = await sb().from("exp_transactions").update({ ...patch, ...manualEdit }).eq("id", id);
   if (error) throw error;
   if (was.is_internal_transfer && !input.is_internal_transfer && was.transfer_pair_id) {
     await sb().from("exp_transactions").update({ transfer_pair_id: null }).eq("id", was.transfer_pair_id);

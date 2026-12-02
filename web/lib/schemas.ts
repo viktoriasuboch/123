@@ -568,5 +568,7 @@ export const TxEditInput = z.object({
   comment: z.string().max(2000),
   is_internal_transfer: z.boolean(),
   rule_contains: z.string().trim().min(2).max(200).nullable(),
+  tx_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  amount: z.number().positive().max(1e10).optional(),
 });
 export type TxEditInput = z.infer<typeof TxEditInput>;
