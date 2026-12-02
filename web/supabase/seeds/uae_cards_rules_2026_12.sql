@@ -53,3 +53,12 @@ select 'UAE Bank · перевод между своими счетами (INTER
 from public.exp_accounts a
 where a.name = 'UAE Bank'
   and not exists (select 1 from public.exp_rules where name = 'UAE Bank · перевод между своими счетами (INTEREXY IT INFRA)');
+
+-- 2026-12-02: bank charges on international transfers → Transaction Fee / Прочие банки (owner). Corr.Bank.Charges
+-- already has a rule (prio 40); add Funds Transfer Charges. The four November charges on «UAE Bank · USD» were
+-- moved out of «Зарплата» by hand.
+insert into public.exp_rules (name, priority, is_active, account_id, direction, description_contains, category_id, mark_internal)
+select 'Банковские комиссии · Funds Transfer Charges', 40, true, null, 'expense', 'Funds Transfer Charges', c.id, false
+from public.exp_categories c join public.exp_categories p on p.id = c.parent_id
+where p.name = 'Transaction Fee' and c.name = 'Прочие банки'
+  and not exists (select 1 from public.exp_rules where name = 'Банковские комиссии · Funds Transfer Charges');
