@@ -1,7 +1,7 @@
 import type { ParsedStatement, ParsedTransaction } from "./types";
 import { parseAmount, parseDate, round2 } from "./values";
 
-type Col = "date" | "amount" | "debit" | "credit" | "description" | "counterparty" | "payer" | "ref" | "balance" | "type";
+type Col = "date" | "amount" | "debit" | "credit" | "description" | "counterparty" | "payer" | "ref" | "balance" | "type" | "currency";
 
 const HEADERS: Array<[Col, RegExp]> = [
   ["date", /^(transaction |posting |posted |value |booking |operation )?date$|^date (posted|of transaction)$|^data( operacji| księgowania)?$|^дата( операции)?$/i],
@@ -14,6 +14,7 @@ const HEADERS: Array<[Col, RegExp]> = [
   ["ref", /^(reference|transaction id|transaction reference|id|ref|check number|check #|номер операции|№ док-та|№ документа|номер документа|nr transakcji)$/i],
   ["balance", /^(balance|running balance|running bal\.?|closing balance|saldo|saldo po transakcji|остаток)$/i],
   ["type", /^(type|transaction type|credit\/debit|typ)$/i],
+  ["currency", /^(currency|ccy|waluta|валюта)$/i],
 ];
 
 function classify(header: string): Col | null {
@@ -52,6 +53,20 @@ function guessDayFirst(rows: string[][], dateCol: number): boolean {
 
 const cell = (r: string[], i: number | undefined) =>
   i === undefined ? "" : (r[i] ?? "").trim();
+
+const CURRENCY_LABEL = /^(account currency|currency|валюта|валюта счета|waluta|waluta rachunku)$/i;
+const ISO = /^[A-Z]{3}$/;
+
+/** Currency the summary above the header declares («Account Currency | USD», «Валюта | BYN»). */
+function currencyFromSummary(rows: string[][]): string | null {
+  for (const r of rows) {
+    const at = r.findIndex((c) => CURRENCY_LABEL.test(c.trim()));
+    if (at < 0) continue;
+    const code = r.slice(at + 1).map((c) => c.trim().toUpperCase()).find((c) => ISO.test(c));
+    if (code) return code;
+  }
+  return null;
+}
 
 const CLOSING_LABEL = /^(остаток на конец|исходящий остаток|closing balance|ending balance|saldo końcowe)/i;
 
@@ -154,7 +169,17 @@ export function mapTable(rows: string[][]): ParsedStatement {
     closing_balance = latest?.balance_after ?? null;
   }
   if (closing_balance === null) closing_balance = closingFromSummary(rows.slice(0, head.index));
+  const currencies = new Set<string>();
+  const declared = currencyFromSummary(rows.slice(0, head.index));
+  if (declared) currencies.add(declared);
+  if (cols.has("currency")) {
+    for (const r of body) {
+      const code = cell(r, cols.get("currency")).toUpperCase();
+      if (ISO.test(code)) currencies.add(code);
+    }
+  }
   return {
+    currencies: [...currencies],
     transactions: txs.map((t) => {
       const { order: _order, ...rest } = t;
       void _order;

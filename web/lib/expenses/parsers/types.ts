@@ -14,6 +14,8 @@ export type ParsedStatement = {
   period_to: string | null;
   closing_balance: number | null;
   warnings: string[];
+  /** ISO codes the statement declares (summary «Account Currency» or a per-row currency column). */
+  currencies?: string[];
 };
 
 export type ParserInput = {

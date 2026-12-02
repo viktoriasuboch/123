@@ -134,6 +134,12 @@ export async function uploadStatement(formData: FormData) {
     parserForFile(file.name);
   if (!parser) throw new Error("Для этого формата нет парсера");
   const parsed = await parser.parse({ bytes, fileName: file.name });
+  const foreign = (parsed.currencies ?? []).filter((c) => c !== account.currency && !(c === "USDT" && account.currency === "USD"));
+  if (foreign.length) {
+    throw new Error(
+      `В выписке валюта ${(parsed.currencies ?? []).join(", ")}, а счёт «${account.name}» в ${account.currency}. Загрузи её на счёт в ${foreign[0]} (если такого нет — создай в настройках ⚙ → Счета).`,
+    );
+  }
 
   const seen = new Map<string, number>();
   const hashed = parsed.transactions.map((tx) => {
