@@ -13,8 +13,9 @@ import type { CategoryOption } from "@/lib/expenses/categories";
 import { fmtSigned } from "@/lib/expenses/format";
 import type { ExpTransaction } from "@/lib/schemas";
 import { fmtDate } from "@/lib/calc";
+import { CategoryPicker } from "./category-picker";
 import { AmortizeDialog } from "./amortize-dialog";
-import { FieldLabel, SELECT_CLASS } from "./field";
+import { FieldLabel } from "./field";
 
 const ruleSeed = (tx: ExpTransaction) =>
   (tx.counterparty ?? tx.description).replace(/\s+[\d/.:#*-]+$/, "").trim().slice(0, 80);
@@ -89,19 +90,12 @@ export function TxEditButton({
 
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <FieldLabel htmlFor={`cat-${tx.id}`}>Категория</FieldLabel>
-              <select
-                id={`cat-${tx.id}`}
-                className={SELECT_CLASS}
+              <CategoryPicker
+                categories={categories}
                 value={internal ? "" : categoryId}
                 disabled={pending || internal || tx.direction === "income"}
-                onChange={(e) => setCategoryId(e.target.value)}
-              >
-                <option value="">— без категории —</option>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>{c.label}</option>
-                ))}
-              </select>
+                onChange={setCategoryId}
+              />
               {tx.direction === "income" ? (
                 <p className="text-xs text-muted-foreground">Поступления делятся только по юрлицу счёта, категория не нужна.</p>
               ) : null}

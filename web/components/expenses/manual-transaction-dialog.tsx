@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { reportActionError } from "@/lib/client-errors";
 import { createManualTransaction } from "@/app/(protected)/expenses/_actions";
 import type { CategoryOption } from "@/lib/expenses/categories";
+import { CategoryPicker } from "./category-picker";
 import { FieldLabel, SELECT_CLASS, SelectField, TextField } from "./field";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -29,11 +30,13 @@ export function ManualTransactionDialog({
   categories,
   defaultCategoryId,
   label = "+ Транзакция вручную",
+  amortize = false,
 }: {
   accounts: ManualAccountOption[];
   categories: CategoryOption[];
   defaultCategoryId?: string | null;
   label?: string;
+  amortize?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
@@ -86,13 +89,22 @@ export function ManualTransactionDialog({
                 { value: "income", label: "Поступление" },
               ]}
             />
-            <SelectField
+            <CategoryPicker
+              categories={categories}
               name="category_id"
-              label="Категория"
               defaultValue={defaultCategoryId ?? ""}
-              allowEmpty="— без категории (в «К разбору») —"
-              options={categories.map((c) => ({ value: c.id, label: c.label }))}
+              emptyLabel="— без категории (в «К разбору») —"
             />
+            <div className="grid grid-cols-2 gap-3">
+              <TextField
+                name="amortize_months"
+                label="Разнести на, мес"
+                inputMode="decimal"
+                defaultValue={amortize ? "12" : ""}
+                placeholder="нет"
+              />
+              <TextField name="amortize_from" label="С месяца" type="month" placeholder="месяц даты" />
+            </div>
             <TextField name="description" label="Описание" required />
             <TextField name="counterparty" label="Контрагент" />
             <div className="space-y-1.5">

@@ -330,14 +330,25 @@ export async function createManualTransaction(formData: FormData) {
     const categories = await listExpCategories();
     if (!categories.some((c) => c.id === categoryId)) throw new Error("Категория не найдена — обнови страницу");
   }
+  const direction = formData.get("direction") || "expense";
+  const amortRaw = optStr(formData.get("amortize_months"));
+  const amortize_months = amortRaw && direction === "expense" && !internal ? Number(amortRaw) : null;
+  if (amortize_months !== null && !(Number.isInteger(amortize_months) && amortize_months >= 1 && amortize_months <= 120)) {
+    throw new Error("Разнести можно на 1–120 месяцев");
+  }
+  const amortFrom = optStr(formData.get("amortize_from"));
+  const txDate = String(formData.get("tx_date") ?? "");
+  const amortize_from = amortize_months ? `${isMonthKey(amortFrom ?? undefined) ? amortFrom : txDate.slice(0, 7)}-01` : null;
   const parsed = ExpTransactionInsert.safeParse({
     account_id: accountId,
     import_id: null,
     source: "manual",
     category_id: categoryId,
-    tx_date: formData.get("tx_date"),
+    amortize_months,
+    amortize_from,
+    tx_date: txDate,
     amount: formData.get("amount"),
-    direction: formData.get("direction") || "expense",
+    direction,
     currency: account.currency,
     description: (formData.get("description") as string | null)?.trim() ?? "",
     counterparty: optStr(formData.get("counterparty")),

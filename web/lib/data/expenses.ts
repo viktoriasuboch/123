@@ -333,3 +333,15 @@ export async function listTransactionsInCategories(
   return z.array(ExpTransaction).parse(data ?? []);
 }
 
+/** Every transaction spread over months (amortised), newest start first. */
+export async function listAmortizedTransactions(): Promise<ExpTransaction[]> {
+  const { data, error } = await sb()
+    .from("exp_transactions")
+    .select("*")
+    .not("amortize_months", "is", null)
+    .order("amortize_from", { ascending: false })
+    .limit(2000);
+  if (error) throw error;
+  return z.array(ExpTransaction).parse(data ?? []);
+}
+

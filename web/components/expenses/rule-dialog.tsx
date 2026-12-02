@@ -15,6 +15,7 @@ import type { ExpRule } from "@/lib/schemas";
 import type { CategoryOption } from "@/lib/expenses/categories";
 import { fmtSigned } from "@/lib/expenses/format";
 import { fmtDate } from "@/lib/calc";
+import { CategoryPicker } from "./category-picker";
 import { SelectField, TextField } from "./field";
 
 export type RulePrefill = Partial<Pick<ExpRule, "name" | "description_contains" | "counterparty_contains" | "category_id" | "direction" | "account_id">>;
@@ -113,13 +114,7 @@ export function RuleDialog({
             </div>
             <div className="rounded border p-3 space-y-3">
               <div className="font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground">Результат</div>
-              <SelectField
-                name="category_id"
-                label="Категория"
-                defaultValue={base.category_id ?? ""}
-                allowEmpty="— без категории —"
-                options={categories.map((c) => ({ value: c.id, label: c.label }))}
-              />
+              <CategoryPicker categories={categories} name="category_id" defaultValue={base.category_id ?? ""} />
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" name="mark_internal" value="true" defaultChecked={rule?.mark_internal === true} className="size-4" />
                 Пометить как внутренний перевод (не расход)

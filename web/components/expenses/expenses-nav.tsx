@@ -12,6 +12,7 @@ const TABS: Array<{ href: string; label: string }> = [
   { href: "/expenses/transactions", label: "К разбору" },
   { href: "/expenses/balances", label: "Балансы" },
   { href: "/expenses/payroll", label: "ФОТ" },
+  { href: "/expenses/amortization", label: "Амортизация" },
   { href: "/expenses/forecast", label: "Прогноз" },
 ];
 

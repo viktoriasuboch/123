@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { reportActionError } from "@/lib/client-errors";
 import { setTransactionsCategory } from "@/app/(protected)/expenses/_actions";
 import type { CategoryOption } from "@/lib/expenses/categories";
-import { SELECT_CLASS } from "./field";
+import { CategoryPicker } from "./category-picker";
 
 type Selection = {
   selected: Set<string>;
@@ -100,17 +100,7 @@ export function TxBulkBar({ categories }: { categories: CategoryOption[] }) {
   return (
     <div className="sticky top-2 z-20 flex flex-wrap items-center gap-3 rounded-md border border-primary/50 bg-card p-3 shadow-lg">
       <span className="font-mono text-[11px] uppercase tracking-[0.12em]">Выбрано: {selected.size}</span>
-      <select
-        className={`${SELECT_CLASS} w-72`}
-        value={categoryId}
-        disabled={pending}
-        onChange={(e) => setCategoryId(e.target.value)}
-      >
-        <option value="">— без категории —</option>
-        {categories.map((c) => (
-          <option key={c.id} value={c.id}>{c.label}</option>
-        ))}
-      </select>
+      <CategoryPicker categories={categories} value={categoryId} disabled={pending} onChange={setCategoryId} label={null} inline />
       <Button size="sm" disabled={pending} onClick={apply}>
         {pending ? "Сохраняю…" : "Назначить выбранным"}
       </Button>
