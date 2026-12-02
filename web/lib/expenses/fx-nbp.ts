@@ -20,16 +20,19 @@ export type MonthlyFx = { currency: string; month: MonthKey; rate: number; sampl
 const TABLE: Record<string, "a" | "b"> = { USD: "a", EUR: "a", AED: "b", BYN: "b" };
 export const NBP_CURRENCIES = ["EUR", "PLN", "AED", "BYN"] as const;
 
-function monthRange(month: MonthKey): { from: string; to: string } {
+/** The month's dates, capped at today: NBP rejects a range that ends in the future. */
+function monthRange(month: MonthKey, today = new Date().toISOString().slice(0, 10)): { from: string; to: string } {
   const [y, m] = month.split("-").map(Number);
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, "0")}` };
+  const end = `${month}-${String(last).padStart(2, "0")}`;
+  return { from: `${month}-01`, to: end < today ? end : today };
 }
 
 async function fetchSeries(code: string, month: MonthKey): Promise<Map<string, number>> {
   const table = TABLE[code];
   if (!table) throw new Error(`NBP: no table for ${code}`);
   const { from, to } = monthRange(month);
+  if (to < from) return new Map();
   const res = await fetch(`${NBP}/${table}/${code.toLowerCase()}/${from}/${to}/?format=json`, {
     cache: "no-store",
     signal: AbortSignal.timeout(10_000),
