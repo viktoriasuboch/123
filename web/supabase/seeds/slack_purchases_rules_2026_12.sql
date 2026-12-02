@@ -53,3 +53,10 @@ update public.exp_transactions t set category_id = c.id, updated_at = now()
 from public.exp_categories c join public.exp_categories p on p.id = c.parent_id
 where p.name = 'Маркетинг' and c.name = 'Рассылки и сбор баз'
   and t.source = 'import' and t.direction = 'expense' and t.description ilike '%ukisug%';
+
+-- 2026-12-02: ZBrush renewals via PayPal (Verifone · maxon.net) → LegionTD / Сервисы.
+insert into public.exp_rules (name, priority, is_active, account_id, direction, description_contains, category_id, mark_internal)
+select 'maxon.net (ZBrush, LegionTD)', 90, true, null, 'expense', 'maxon.net', c.id, false
+from public.exp_categories c join public.exp_categories p on p.id = c.parent_id
+where p.name = 'LegionTD' and c.name = 'Сервисы'
+  and not exists (select 1 from public.exp_rules where name = 'maxon.net (ZBrush, LegionTD)');

@@ -4,10 +4,11 @@ import { genericXlsx } from "./generic-xlsx";
 import { genericXls } from "./generic-xls";
 import { genericPdf } from "./generic-pdf";
 import { upworkCsv } from "./upwork-csv";
+import { paypalCsv } from "./paypal-csv";
 
 export type { ParsedStatement, ParsedTransaction, StatementParser } from "./types";
 
-const REGISTRY: readonly StatementParser[] = [genericCsv, genericXlsx, genericXls, genericPdf, upworkCsv];
+const REGISTRY: readonly StatementParser[] = [genericCsv, genericXlsx, genericXls, genericPdf, upworkCsv, paypalCsv];
 
 export type ParserOption = { id: string; label: string; accepts: readonly string[] };
 
