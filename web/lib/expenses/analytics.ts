@@ -45,18 +45,25 @@ function categoryFlags(categories: ExpCategory[]) {
   return out;
 }
 
+/** An income with a category is a refund: it reduces that category's expense. */
+export const isRefund = (tx: ExpTransaction, categoryId: string | null) => tx.direction === "income" && categoryId !== null;
+
+/** Sign of a portion in expense totals: +1 expense, −1 refund, 0 plain income. */
+export const expenseSign = (p: Portion) => (p.tx.direction === "expense" ? 1 : isRefund(p.tx, p.category_id) ? -1 : 0);
+
 /**
  * Explode transactions into month portions: amortisation spreads a payment
- * over months. Internal transfers and expenses of excluded categories are
- * dropped; a category's statement share scales imported amounts. Incomes are
- * kept (category null) so callers can sum them separately.
+ * over months. Internal transfers and transactions of excluded categories are
+ * dropped; a category's statement share scales imported amounts. Incomes keep
+ * their category — with one they are refunds of that category, without one
+ * they are revenue.
  */
 export function expandPortions(txs: ExpTransaction[], mode: Mode, categories: ExpCategory[] = []): Portion[] {
   const flags = categoryFlags(categories);
   const out: Portion[] = [];
   for (const tx of txs) {
     if (tx.is_internal_transfer) continue;
-    const category_id = tx.direction === "expense" ? (tx.category_id ?? null) : null;
+    const category_id = tx.category_id ?? null;
     const f = category_id ? flags.get(category_id) : undefined;
     if (f?.excluded) continue;
     const k = f?.share != null && tx.source === "import" ? f.share : 1;
@@ -131,7 +138,8 @@ export function buildPivot(
   };
 
   for (const p of portions) {
-    if (p.tx.direction !== "expense") continue;
+    const sign = expenseSign(p);
+    if (sign === 0) continue;
     if (!monthSet.has(p.month)) continue;
     const payMonth = monthKeyOf(p.tx.tx_date);
     const rate = usdRate(fx, p.tx.currency, payMonth);
@@ -140,7 +148,7 @@ export function buildPivot(
       skipped++;
       continue;
     }
-    const usd = p.amount * rate;
+    const usd = sign * p.amount * rate;
     const cat = p.category_id ? byId.get(p.category_id) : undefined;
     let row: PivotRow | null = null;
     if (level.kind === "top") {
@@ -185,7 +193,7 @@ export function buildIncomePivot(
   let skipped = 0;
   let total = 0;
   for (const p of portions) {
-    if (p.tx.direction !== "income" || !monthSet.has(p.month)) continue;
+    if (p.tx.direction !== "income" || isRefund(p.tx, p.category_id) || !monthSet.has(p.month)) continue;
     const payMonth = monthKeyOf(p.tx.tx_date);
     const rate = usdRate(fx, p.tx.currency, payMonth);
     if (rate === null) {
@@ -221,7 +229,8 @@ export function drillRows(
   const monthSet = new Set(filter.month ? [filter.month] : filter.months);
   const out: DrillRow[] = [];
   for (const p of portions) {
-    if (p.tx.direction !== "expense" || !monthSet.has(p.month)) continue;
+    const sign = expenseSign(p);
+    if (sign === 0 || !monthSet.has(p.month)) continue;
     if (filter.categoryId !== "all") {
       if (filter.categoryId === null) {
         if (p.category_id) continue;
@@ -232,7 +241,7 @@ export function drillRows(
       }
     }
     const rate = usdRate(fx, p.tx.currency, monthKeyOf(p.tx.tx_date));
-    out.push({ tx: p.tx, month: p.month, amount: p.amount, usd: rate === null ? null : p.amount * rate, category_id: p.category_id });
+    out.push({ tx: p.tx, month: p.month, amount: p.amount, usd: rate === null ? null : sign * p.amount * rate, category_id: p.category_id });
   }
   return out.sort((a, b) => (b.tx.tx_date < a.tx.tx_date ? -1 : b.tx.tx_date > a.tx.tx_date ? 1 : 0));
 }

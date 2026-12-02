@@ -110,11 +110,14 @@ export function TxEditButton({
               <CategoryPicker
                 categories={categories}
                 value={internal ? "" : categoryId}
-                disabled={pending || internal || tx.direction === "income"}
+                disabled={pending || internal}
                 onChange={setCategoryId}
+                emptyLabel={tx.direction === "income" ? "— доход (без категории) —" : undefined}
               />
               {tx.direction === "income" ? (
-                <p className="text-xs text-muted-foreground">Поступления делятся только по юрлицу счёта, категория не нужна.</p>
+                <p className="text-xs text-muted-foreground">
+                  Доход от клиента — без категории. Возврат денег за покупку — выбери категорию покупки: сумма вычтется из её расхода.
+                </p>
               ) : null}
             </div>
 
