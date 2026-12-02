@@ -60,3 +60,11 @@ select 'maxon.net (ZBrush, LegionTD)', 90, true, null, 'expense', 'maxon.net', c
 from public.exp_categories c join public.exp_categories p on p.id = c.parent_id
 where p.name = 'LegionTD' and c.name = 'Сервисы'
   and not exists (select 1 from public.exp_rules where name = 'maxon.net (ZBrush, LegionTD)');
+
+-- 2026-12-02 (owner): BNV Services LLC = monthly accounting, not an own account. Beats the old global
+-- «Online transfer to CHK» internal rule (prio 50).
+insert into public.exp_rules (name, priority, is_active, account_id, direction, description_contains, category_id, mark_internal)
+select 'BNV Services LLC (бухгалтерия, ежемесячно)', 40, true, null, 'expense', 'BNV SERVICES', c.id, false
+from public.exp_categories c join public.exp_categories p on p.id = c.parent_id
+where p.name = 'Бухгалтерские и юридические услуги' and c.name = 'Ежемесячное обслуживание'
+  and not exists (select 1 from public.exp_rules where name = 'BNV Services LLC (бухгалтерия, ежемесячно)');
